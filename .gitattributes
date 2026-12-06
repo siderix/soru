@@ -29,6 +29,7 @@ Makefile  text eol=lf
 *.service text eol=lf
 *.pin     text eol=lf
 *.md      text eol=lf
+*.html    text eol=lf
 *.cff     text eol=lf
 *.txt     text eol=lf
 

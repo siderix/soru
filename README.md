@@ -1,6 +1,7 @@
 # SORU: An Open-Source 5G O-RU Compiled with Siderix
 
 <p align="center">
+  <a href="https://siderix.github.io/soru/soru-paper.pdf"><img src="https://img.shields.io/badge/Paper-PDF-B31B1B.svg" alt="Paper PDF"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3%2B-blue.svg" alt="License: GPL-3.0-or-later"></a>
   <a href="THIRD-PARTY-NOTICES.md"><img src="https://img.shields.io/badge/Kernel_Driver-GPLv2--only-informational.svg" alt="Kernel Driver: GPL-2.0-only"></a>
   <img src="https://img.shields.io/badge/O--RAN-Split_7.2x_Cat--A-0072B2.svg" alt="O-RAN Split 7.2x Cat-A">
@@ -17,7 +18,7 @@
   <em>Over-the-air 5G standalone (SA) testbed: <strong>SORU</strong> on AMD ZCU208 RFSoC (CLK104 + XM655 + custom dual-chain sub-6 GHz RF frontends + n48 BPFs) connected over 25 GbE Open Fronthaul to an NVIDIA Jetson AGX Orin running unmodified OCUDU O-CU/O-DU and Open5GS, serving a commercial 5G smartphone.</em>
 </p>
 
-**SORU** (*Siderix O-RU*) is a complete, timing-closed, open-source **5G NR O-RAN Split 7.2x Category-A Radio Unit** targeting AMD/Xilinx Zynq UltraScale+ Gen-3 RFSoC boards (**ZCU208**, **ZCU216**, and **RealDigital RFSoC 4x2**). Compiled from a single executable Rust specification using [Siderix](https://siderix.io), its real-time radio core fits in **about one-third of an RFSoC's resources** (`33.9%` LUTs, `21.1%` FFs, `27.8%` BRAM, `4.3%` DSP) while embedded Linux handles management, telemetry, and IEEE 1588v2 PTP synchronization.
+**SORU** (*Siderix O-RU*) is a complete, timing-closed, open-source **5G NR O-RAN Split 7.2x Category-A Radio Unit** targeting AMD/Xilinx Zynq UltraScale+ Gen-3 RFSoC boards (**ZCU208**, **ZCU216**, and **RealDigital RFSoC 4x2**). Compiled from a single executable Rust specification using [Siderix](https://siderix.io), its real-time radio core fits in **about one-third of an RFSoC's resources** (`33.9%` LUTs, `21.1%` FFs, `27.8%` BRAM, `4.3%` DSP) while embedded Linux handles management, telemetry, and IEEE 1588v2 PTP synchronization. For full design, conformance, and over-the-air evaluation details, see the **[SORU Paper (PDF)](https://siderix.github.io/soru/soru-paper.pdf)**.
 
 ---
 
@@ -192,7 +193,7 @@ python3 sw/du/oran_config.py generate \
 
 ## Citation
 
-If you use SORU in academic or industrial work, please cite the accompanying paper (see [CITATION.cff](CITATION.cff)):
+If you use SORU in academic or industrial work, please cite the accompanying **[paper (PDF)](https://siderix.github.io/soru/soru-paper.pdf)** (see [CITATION.cff](CITATION.cff)):
 
 ```bibtex
 @misc{zhao2026soru,
