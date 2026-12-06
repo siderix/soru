@@ -1,0 +1,70 @@
+sysrepo 5.1.0: advertise NETCONF-stream replay only with a replay log and its creation time
+
+Upstream path: src/utils/subscribed_notifications.c srsn_oper_data_streams_cb()
+always marks the aggregate NETCONF stream replay-support but never sets its
+replay-log-creation-time. ietf-subscribed-notifications@2019-09-09 makes that
+leaf mandatory when replay-support is present (RFC 8639), so an unfiltered
+<get> returned schema-invalid operational data. Fixes: CONF v17 3.1.4.1 (strict
+validation of an unfiltered <get>). The patch derives the aggregate's replay
+support and earliest creation time from the per-module replay logs.
+
+--- a/src/utils/subscribed_notifications.c
++++ b/src/utils/subscribed_notifications.c
+@@ -802,14 +802,14 @@
+         struct lyd_node **parent, void *UNUSED(private_data))
+ {
+     sr_error_info_t *err_info = NULL;
+-    struct lyd_node *root, *stream;
++    struct lyd_node *root, *stream, *netconf_stream;
+     sr_conn_ctx_t *conn;
+     const struct ly_ctx *ly_ctx;
+     const struct lys_module *ly_mod;
+     uint32_t idx = 0;
+     char *buf;
+-    int enabled, rc;
++    int enabled, rc, netconf_replay = 0;
+-    struct timespec replay_start;
++    struct timespec replay_start, netconf_start = {0};
+ 
+     /* context locked while the callback is executing */
+     conn = sr_session_get_connection(session);
+@@ -830,9 +830,7 @@
+             " Replays only notifications for modules that support replay."))) {
+         goto cleanup;
+     }
+-    if ((err_info = sr_lyd_new_term(stream, stream->schema->module, "replay-support", NULL))) {
+-        goto cleanup;
+-    }
++    netconf_stream = stream;
+ 
+     /* go through all the modules */
+     while ((ly_mod = ly_ctx_get_module_iter(ly_ctx, &idx))) {
+@@ -862,6 +860,11 @@
+                 SR_ERRINFO_INT(&err_info);
+                 goto cleanup;
+             }
++            if (!netconf_replay || (replay_start.tv_sec < netconf_start.tv_sec) ||
++                    ((replay_start.tv_sec == netconf_start.tv_sec) && (replay_start.tv_nsec < netconf_start.tv_nsec))) {
++                netconf_start = replay_start;
++                netconf_replay = 1;
++            }
+             ly_time_ts2str(&replay_start, &buf);
+             if ((err_info = sr_lyd_new_term(stream, NULL, "replay-log-creation-time", buf))) {
+                 free(buf);
+@@ -869,6 +872,16 @@
+             }
+             free(buf);
+         }
++    }
++
++    /* RFC 8639: aggregate replay exists only with a backing replay log. */
++    if (netconf_replay) {
++        if ((err_info = sr_lyd_new_term(netconf_stream, NULL, "replay-support", NULL))) {
++            goto cleanup;
++        }
++        ly_time_ts2str(&netconf_start, &buf);
++        err_info = sr_lyd_new_term(netconf_stream, NULL, "replay-log-creation-time", buf);
++        free(buf);
+     }
+ 
+ cleanup:

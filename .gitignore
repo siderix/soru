@@ -1,0 +1,56 @@
+# Vivado build & simulation outputs
+build/
+.Xil/
+xsim.dir/
+*.jou
+*.log
+*.pb
+*.str
+*.wdb
+*.vcd
+*.dcp
+*.bit
+*.hwh
+*.xsa
+*.rpt
+webtalk*
+vivado*.backup.*
+clockInfo.txt
+
+# CMake / C / C++ build outputs
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+CTestTestfile.cmake
+Testing/
+*.a
+*.so
+*.o
+
+# Linux kernel module build outputs
+*.ko
+*.mod
+*.mod.c
+*.mod.o
+.*.cmd
+.tmp_versions/
+Module.symvers
+modules.order
+
+# Python caches & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
+# OS / editor artifacts
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+.vscode/
+.idea/

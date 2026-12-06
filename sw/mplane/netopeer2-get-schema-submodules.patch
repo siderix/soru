@@ -1,0 +1,26 @@
+netopeer2 2.8.7 / sysrepo 5.1.0: retain parsed schemas for get-schema
+
+The default sysrepo printed context omits parsed submodules. Netopeer2's
+np2srv_rpc_getschema_cb uses ly_ctx_get_submodule(), which then returns NULL
+for a submodule advertised by yang-library. Keep the authoritative parsed
+context in this NETCONF process using sysrepo's public process-local option,
+before its first connection. No second schema repository or fabricated reply.
+The PM local NETCONF test retrieves every declared submodule and validates the
+unfiltered get against the retrieved schemas. The cost is server-side parsed
+schema memory; this does not change the daemon or radio thread scheduling.
+
+--- a/src/main.c
++++ b/src/main.c
+@@ -880,6 +880,12 @@
+     /* enable cache */
+     sr_cache_running(1);
+ 
++    /* get-schema must resolve the submodules declared by yang-library. */
++    if ((rc = sr_context_options(SR_CTX_NO_PRINTED, 0, NULL))) {
++        ERR("Preparing parsed schema context failed (%s).", sr_strerror(rc));
++        goto error;
++    }
++
+     /* connect to sysrepo */
+     if ((rc = sr_connect(0, &np2srv.sr_conn))) {
+         ERR("Connecting to sysrepo failed (%s).", sr_strerror(rc));

@@ -1,0 +1,159 @@
+{
+  "format": "siderix-nr-ru-calibration-v1",
+  "arrays": {
+    "tx0": {
+      "polarisations": {
+        "value": [
+          "ZERO"
+        ],
+        "source": "Unmeasured ZCU208/XM655 polarisations; replace with conducted measurements for the selected converter/connector and installed antenna. Existing numeric value is provisional and establishes no board RF qualification.",
+        "provisional": true
+      },
+      "max_gain_db": {
+        "value": "0.0",
+        "source": "Unmeasured ZCU208/XM655 max_gain_db; replace with conducted measurements for the selected converter/connector and installed antenna. Existing numeric value is provisional and establishes no board RF qualification.",
+        "provisional": true
+      },
+      "tx_switch_lead_clocks": {
+        "value": 2458,
+        "source": "!HEURISTIC!: provisional: the transmitter transient period allowed for FR1 base stations (3GPP TS 38.104, 10 microseconds); not measured on this bench",
+        "provisional": true
+      },
+      "tx_switch_lag_clocks": {
+        "value": 0,
+        "source": "!HEURISTIC!: provisional: the transmitter transient period allowed for FR1 base stations (3GPP TS 38.104, 10 microseconds); not measured on this bench",
+        "provisional": true
+      }
+    },
+    "tx1": {
+      "polarisations": {
+        "value": [
+          "ZERO"
+        ],
+        "source": "Unmeasured ZCU208/XM655 polarisations; replace with conducted measurements for the selected converter/connector and installed antenna. Existing numeric value is provisional and establishes no board RF qualification.",
+        "provisional": true
+      },
+      "max_gain_db": {
+        "value": "0.0",
+        "source": "Unmeasured ZCU208/XM655 max_gain_db; replace with conducted measurements for the selected converter/connector and installed antenna. Existing numeric value is provisional and establishes no board RF qualification.",
+        "provisional": true
+      },
+      "tx_switch_lead_clocks": {
+        "value": 2458,
+        "source": "!HEURISTIC!: provisional: the transmitter transient period allowed for FR1 base stations (3GPP TS 38.104, 10 microseconds); not measured on this bench",
+        "provisional": true
+      },
+      "tx_switch_lag_clocks": {
+        "value": 0,
+        "source": "!HEURISTIC!: provisional: the transmitter transient period allowed for FR1 base stations (3GPP TS 38.104, 10 microseconds); not measured on this bench",
+        "provisional": true
+      }
+    },
+    "rx0": {
+      "polarisations": {
+        "value": [
+          "ZERO"
+        ],
+        "source": "Unmeasured ZCU208/XM655 polarisations; replace with conducted measurements for the selected converter/connector and installed antenna. Existing numeric value is provisional and establishes no board RF qualification.",
+        "provisional": true
+      }
+    },
+    "rx1": {
+      "polarisations": {
+        "value": [
+          "ZERO"
+        ],
+        "source": "Unmeasured ZCU208/XM655 polarisations; replace with conducted measurements for the selected converter/connector and installed antenna. Existing numeric value is provisional and establishes no board RF qualification.",
+        "provisional": true
+      }
+    }
+  },
+  "ptp": {
+    "ingress_latency_ns": {
+      "off": {
+        "value": 0,
+        "source": "Owner acceptance for the first O-RU version; PCS direction delay is not separately calibrated. See the recorded acceptance and evidence reference.",
+        "provisional": true,
+        "basis": "owner_accepted",
+        "acceptance": {
+          "statement": "PTP latency previousl showed it is properly fine, it is ns level accuracy.",
+          "date": "2026-11-12",
+          "timezone": "America/Los_Angeles",
+          "evidence_reference": "README.md#ptp-pcs-latency-basis"
+        }
+      },
+      "rs-fec": {
+        "value": null,
+        "source": "Unmeasured; board measurement required for the active fronthaul_fec mode. Clause 108 marker phase varies latency by up to 10.24 ns per direction: uncertainty, not a fixed offset. The RS-FEC agent's Forge model gives TX about 1-2 beats and RX about 49-50 beats of 12.8 ns, including the RX three-codeword hold, excluding kernel pipeline, the 12.8 ns 66b/330b converter pair and GT/PCS.",
+        "provisional": true,
+        "basis": "measured"
+      }
+    },
+    "egress_latency_ns": {
+      "off": {
+        "value": 0,
+        "source": "Owner acceptance for the first O-RU version; PCS direction delay is not separately calibrated. See the recorded acceptance and evidence reference.",
+        "provisional": true,
+        "basis": "owner_accepted",
+        "acceptance": {
+          "statement": "PTP latency previousl showed it is properly fine, it is ns level accuracy.",
+          "date": "2026-11-12",
+          "timezone": "America/Los_Angeles",
+          "evidence_reference": "README.md#ptp-pcs-latency-basis"
+        }
+      },
+      "rs-fec": {
+        "value": null,
+        "source": "Unmeasured; board measurement required for the active fronthaul_fec mode. Clause 108 marker phase varies latency by up to 10.24 ns per direction: uncertainty, not a fixed offset. The RS-FEC agent's Forge model gives TX about 1-2 beats and RX about 49-50 beats of 12.8 ns, including the RX three-codeword hold, excluding kernel pipeline, the 12.8 ns 66b/330b converter pair and GT/PCS.",
+        "provisional": true,
+        "basis": "measured"
+      }
+    },
+    "tai_utc_offset_s": {
+      "value": 37,
+      "basis": "laboratory_convention",
+      "source": "The laboratory's TAI-UTC convention for a primary time source that advertises no valid UTC offset (the lab server advertises 37 with currentUtcOffsetValid 0); not a UTC traceability claim. Every host clock follower, RU and Orin, uses it only while no valid offset is advertised; no runner changes the kernel's TAI offset."
+    }
+  },
+  "radio_time": {
+    "source": "Vivado 2025.2 FIR Compiler 7.2 rev26; test_oru_system.tcl (8 phases, RF-only restarts, PHC epoch loads) and test_oru_fir_history.tcl (16 restarts per direction). Fixed build calibration, not per-restart compensation.",
+    "clock_hz": 245760000,
+    "ip_period_cc": 8,
+    "reset_reference": "First phase-zero edge after FIFO reset release is CC0; IP and PHC are not reset by an RF-only restart.",
+    "adapter_arm_cc": 24,
+    "rx_alignment_cc": 5,
+    "rx_arrival_phase": 3,
+    "rx_first_valid_opportunity_index": 41,
+    "tx_first_qualified_fir_output_cc": 319,
+    "tx_first_dac_word_cc": 322,
+    "first_input_to_presented_output_cc": {
+      "rx": 301,
+      "tx": 295
+    },
+    "fir": {
+      "tx": {
+        "taps": 257,
+        "interpolation": 8,
+        "decimation": 1,
+        "latency_cc": 28,
+        "discard_outputs": 257
+      },
+      "rx": {
+        "taps": 257,
+        "interpolation": 1,
+        "decimation": 8,
+        "latency_cc": 23,
+        "discard_outputs": 33
+      }
+    },
+    "coefficient_sha256": {
+      "tx": "2c45ad0b5ed9cf00969fd1fa193c4e854434c4337243d2198fab99b9490a1319",
+      "rx": "eaeb080210efdb2be6853df9751d4ba0d2950525ede701c7767ed26ff57426f2"
+    },
+    "rfdc_latency_cc": {
+      "adc": null,
+      "dac": null
+    },
+    "rfdc_source": "Board measurement required for converter/antenna delay. The FIR C_LATENCY and startup availability measurements are not a complete antenna-reference-point calibration."
+  }
+}

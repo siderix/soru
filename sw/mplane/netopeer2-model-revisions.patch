@@ -1,0 +1,20 @@
+netopeer2 2.8.7: install the final RFC 7317 iana-crypt-hash revision
+
+Upstream path: scripts/common.sh NP2_MODULES, used by scripts/setup.sh,
+installs iana-crypt-hash@2014-04-04 (the draft revision shipped in
+libnetconf2's modules). Fixes: MP v22 4.3 with Annex E Table E-2, which
+requires iana-crypt-hash 2014-08-06; that schema is served by yang-library and
+get-schema (CONF v17 3.1.1.1, 3.1.4.1). The stack recipe copies the hash-pinned
+final IANA file into the module directory; this patch only names it.
+
+--- a/scripts/common.sh
++++ b/scripts/common.sh
+@@ -25,7 +25,7 @@
+ "iana-ssh-public-key-algs@2024-10-16.yang"
+ "iana-tls-cipher-suite-algs@2024-10-16.yang"
+ "ietf-x509-cert-to-name@2014-12-10.yang"
+-"iana-crypt-hash@2014-04-04.yang -e crypt-hash-md5 -e crypt-hash-sha-256 -e crypt-hash-sha-512"
++"iana-crypt-hash@2014-08-06.yang -e crypt-hash-md5 -e crypt-hash-sha-256 -e crypt-hash-sha-512"
+ "ietf-crypto-types@2024-10-10.yang -e cleartext-passwords -e cleartext-private-keys"
+ "ietf-keystore@2024-10-10.yang -e central-keystore-supported -e inline-definitions-supported -e asymmetric-keys"
+ "ietf-truststore@2024-10-10.yang -e central-truststore-supported -e inline-definitions-supported -e certificates -e public-keys"

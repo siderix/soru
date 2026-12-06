@@ -1,0 +1,62 @@
+{
+  "board": "rfsoc4x2",
+  "revision": "V3I1",
+  "sync_mode": "gpsdo_gm",
+  "supported_sync_modes": [
+    "gpsdo_gm",
+    "clockmatrix"
+  ],
+  "frequency_source": "gpsdo_10mhz_clkin0",
+  "time_source": "gpsdo_1pps_gm_g8275_1",
+  "external_reference_ports": [
+    "J14 CLK_IN (10 MHz GPSDO or 8A34001-EVK Q3/OUT3 -> LMK04828 CLKin0)",
+    "J7 PPS_IN (1PPS GPSDO -> FPGA AJ13 -> eth_phc/pps_in, gpsdo_gm mode)",
+    "PMOD1_0/1 (AW13 SCL, AR13 SDA, FPGA 1.8V LVCMOS18 via NVT2008 -> 3.3V PMOD1 header -> 8A34001-EVK J4 at VDD_GPIO=3.3V, clockmatrix mode)",
+    "PMOD1_2 (AU13, optional 24.4140625 MHz 25GbE RX/16 SyncE clock via NVT2008 3.3V -> 8A34001-EVK CLK0)"
+  ],
+  "link": {
+    "cage": "QSFP28",
+    "breakout_leg": 1,
+    "line_rate_mbps": 25000,
+    "fec": "off",
+    "autoneg": false
+  },
+  "binding": {
+    "status": "pins_verified_hardware_not_run",
+    "required": [
+      "Verify live PS SPI0 device-tree bus/chip-select for ti,lmk04828 and both ti,lmx2594 devices",
+      "Verify LMK04828 STATUS_LD2 SPI readback (0x16E=0x3B) and PLL1+PLL2 lock to 10 MHz on J14 CLKin0",
+      "Verify LMX2594 491.52 MHz lock on ADC2/DAC2 and RFDC MTS alignment across DAC0/DAC2/ADC2",
+      "gpsdo_gm: verify J7 1PPS EXTTS phase lock (<= 2 radio clocks) and QSFP28 lane 1 PTP server -> Orin client offset",
+      "clockmatrix: verify PMOD1 AW13/AR13 (3.3V NVT2008 header -> 8A34001-EVK J4 VDD_GPIO=3.3V) I2C probe of 8A34001-EVK (0x5b), DCO sign/gain gate, and G.8275.1 PTP client lock"
+    ]
+  },
+  "hardware_status": "NOT RUN",
+  "clocks": {
+    "radio_input_hz": 122880000,
+    "radio_hz": 245760000,
+    "rx_hz": 390625000,
+    "cleaned_reference_hz": 10000000,
+    "gt_reference_hz": 156250000
+  },
+  "clock_spi": {
+    "lmk_bus": 0,
+    "lmk_chip_select": 0
+  },
+  "clockmatrix_evk": {
+    "bus": "auto",
+    "address": 91,
+    "mode": "evk_dco",
+    "firmware_allowed": [
+      "4.8.7",
+      "5.x"
+    ],
+    "dco": {
+      "dpll": 1,
+      "fod_hz": 640000000,
+      "output": 3,
+      "divider": 64,
+      "max_adj_ppb": 25000
+    }
+  }
+}

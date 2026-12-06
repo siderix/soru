@@ -1,0 +1,106 @@
+name = "zcu208"
+part = "xczu48dr-fsvg1517-2-e"
+board_part = "xilinx.com:zcu208:part0:2.0"
+vivado_min_version = "2022.1"
+
+# Q3 is independent DPLL1/FOD1: clockmatrix.py:65-72, 640 MHz / 64.
+# The profile is programmed by the runner; no phase relation is guaranteed.
+[clocks.cleaned_reference]
+port = "cleaned_clock_p"
+frequency = { profile = "zcu208/clock_profile.json", clock = "cleaned_reference_hz" }
+relation = "asynchronous"
+
+[[xdc]]
+name = "zcu208_leds.xdc"
+requires_ports = ["GPIO_LED0_LS", "GPIO_LED1_LS", "GPIO_LED2_LS"]
+lines = [
+  "set_property PACKAGE_PIN AR19     [get_ports \"GPIO_LED0_LS\"]",
+  "set_property IOSTANDARD  LVCMOS12 [get_ports \"GPIO_LED0_LS\"]",
+  "set_property PACKAGE_PIN AT17     [get_ports \"GPIO_LED1_LS\"]",
+  "set_property IOSTANDARD  LVCMOS12 [get_ports \"GPIO_LED1_LS\"]",
+  "set_property PACKAGE_PIN AR17     [get_ports \"GPIO_LED2_LS\"]",
+  "set_property IOSTANDARD  LVCMOS12 [get_ports \"GPIO_LED2_LS\"]",
+]
+
+[rfdc_ports.DAC_A]
+label = "DAC230_T2_CH0 (XM655 JHC3)"
+kind = "dac"
+tile = 2
+physical_block = 0
+driver_block = 0
+analog_port = "vout20"
+axis_i = "s20"
+
+[rfdc_ports.DAC_B]
+label = "DAC230_T2_CH2 (XM655 JHC3)"
+kind = "dac"
+tile = 2
+physical_block = 2
+driver_block = 2
+analog_port = "vout22"
+axis_i = "s22"
+
+[rfdc_ports.ADC_A]
+label = "ADC226_T2_CH0 (XM655 JHC7)"
+kind = "adc"
+tile = 2
+physical_block = 0
+driver_block = 0
+analog_port = "vin2_01"
+axis_i = "m20"
+axis_q = "m21"
+
+[rfdc_ports.ADC_B]
+label = "ADC226_T2_CH2 (XM655 JHC7)"
+kind = "adc"
+tile = 2
+physical_block = 2
+driver_block = 1
+analog_port = "vin2_23"
+axis_i = "m22"
+axis_q = "m23"
+
+# Original radar I/Q pair: vout20/vout22; I -> antenna 0, Q -> antenna 1.
+# zcu208-fmcw-radar/vivado/create_bd.tcl:1343,1347; UG1410 pp74-75.
+# XTP653 REV-A01 sheet10: external J99/J100 -> DAC2 N5/N4.
+# Keep the radar's 491.52 MHz LMX cable and reference-before-PLL distribution.
+# CLK104's board-to-board ADC2/DAC0 references are only 245.76 MHz.
+[radio_mts]
+reference = { kind = "dac", tile = 2 }
+adc_source = 2
+dac_source = 2
+adc_reference_tile = 2
+dac_reference_tile = 2
+adc_tiles = 15
+adc_relays = [0, 1, 3]
+dac_relays = [0, 1]
+dac_tiles = 7
+
+[[xdc]]
+name = "zcu208_sysref.xdc"
+requires_ports = ["radio_sysref"]
+lines = [
+  "set_property PACKAGE_PIN B10 [get_ports radio_sysref_clk_p]",
+  "set_property PACKAGE_PIN B9 [get_ports radio_sysref_clk_n]",
+  "set_property IOSTANDARD LVDS_25 [get_ports {radio_sysref_clk_p radio_sysref_clk_n}]",
+]
+
+# UG1410 v1.0 p89 fig42; XTP653 sheet7; RDF0605 lines621-624.
+[tx_switch]
+ports = ["DACIO_00", "DACIO_01"]
+headers = ["XM655 J44 pin 1", "XM655 J44 pin 3"]
+
+[[xdc]]
+name = "zcu208_tx_switch.xdc"
+processing_order = "LATE"
+requires_ports = ["DACIO_00", "DACIO_01"]
+lines = [
+  "set_property PACKAGE_PIN A9 [get_ports {DACIO_00[0]}]",
+  "set_property PACKAGE_PIN A10 [get_ports {DACIO_01[0]}]",
+  "set_property IOSTANDARD LVCMOS18 [get_ports {DACIO_00[0] DACIO_01[0]}]",
+  # FPGA acceptance budget: 50 ns clock-to-pad. External front-end delay is
+  # the owner's responsibility; lead/lag remain provisional calibration.
+  "set tr_switch_pads [get_ports {DACIO_00[0] DACIO_01[0]}]",
+  "set tr_switch_regs [filter [all_fanin -flat -startpoints_only -only_cells -to $tr_switch_pads] {IS_SEQUENTIAL == 1}]",
+  "set_max_delay -datapath_only -from $tr_switch_regs -to $tr_switch_pads 50.0",
+]

@@ -1,0 +1,27 @@
+sysrepo 5.1.0: keep the internal factory-reset subscription out of sysrepo-monitoring
+
+src/sysrepo.c (shared-memory creation) registers sysrepo's own
+ietf-factory-default:factory-reset handler as an internal RPC subscription
+with CID 0: sr_shmext_rpc_sub_add(conn, ..., SR_RPC_FACTORY_RESET_PATH, 0, ...).
+src/modinfo.c, which generates /sysrepo-monitoring:sysrepo-state, lists every
+live rpc-sub and skips only dead ones, so that entry appears with cid "0".
+modules/sysrepo-monitoring@2023-08-11.yang types rpc-sub/cid as conn-ref, a
+mandatory leafref to /sysrepo-state/connection/cid, and no connection has CID 0:
+an unfiltered <get> returns schema-invalid operational data. Fixes: CONF v17
+3.1.4.1 (strict validation of an unfiltered <get>). Internal subscriptions
+belong to no connection, so the monitoring list omits them, as shm_ext.c's own
+subscription recovery already skips them.
+
+--- a/src/modinfo.c
++++ b/src/modinfo.c
+@@ -2419,8 +2419,8 @@
+ 
+     rpc_sub = (sr_mod_rpc_sub_t *)(conn->ext_shm.addr + shm_rpc->subs);
+     for (i = 0; i < shm_rpc->sub_count; ++i) {
+-        /* ignore dead subscriptions */
+-        if (rpc_sub[i].cid && !sr_conn_is_alive(rpc_sub[i].cid)) {
++        /* ignore internal subscriptions (CID 0, no connection to reference) and dead subscriptions */
++        if (!rpc_sub[i].cid || !sr_conn_is_alive(rpc_sub[i].cid)) {
+             continue;
+         }
+ 

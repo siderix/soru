@@ -1,0 +1,177 @@
+{
+  "prach_shares_engine": true,
+  "uplink_grant_capacity": 42,
+  "format": "siderix-nr-oru-hardware-v3",
+  "rated_l2_mtu": 1500,
+  "phy_hz": 30720000,
+  "trigger_offset_clocks": {"downlink": -244, "uplink": 156, "prach": 156},
+  "clock_hz": 245760000,
+  "blocks": {
+    "rfdc": {
+      "address": 2684354560,
+      "size": 262144
+    },
+    "radio_mts_clock": {
+      "address": 2684616704,
+      "size": 65536
+    },
+    "radio_time_command": {
+      "address": 2684682240,
+      "size": 65536
+    },
+    "radio_time_clock": {
+      "address": 2684747776,
+      "size": 65536
+    },
+    "radio_arm": {
+      "address": 2684813312,
+      "size": 65536
+    },
+    "eth_csr": {
+      "address": 2684878848,
+      "size": 65536
+    },
+    "eth_phc": {
+      "address": 2684944384,
+      "size": 65536
+    },
+    "oru_records": {
+      "address": 2685009920,
+      "size": 65536
+    },
+    "oru_dma": {
+      "address": 2685075456,
+      "size": 65536
+    },
+    "radio_tdd_switch": {
+      "address": 2685272064,
+      "size": 65536
+    }
+  },
+  "status": {
+    "armed": 16,
+    "time_valid": 17
+  },
+  "timebase": {
+    "command": "radio_time_command",
+    "clock": "radio_time_clock",
+    "tolerance_cycles": 2
+  },
+  "records": "oru_records",
+  "faults": [
+    {
+      "source": "tx0_sample/faults",
+      "bit": 0,
+      "width": 2
+    },
+    {
+      "source": "tx0_dac/faults",
+      "bit": 2,
+      "width": 2
+    },
+    {
+      "source": "tx0_fir_fault/fault",
+      "bit": 4,
+      "width": 1
+    },
+    {
+      "source": "rx0_adc/faults",
+      "bit": 5,
+      "width": 2
+    },
+    {
+      "source": "rx0_sample/fault",
+      "bit": 7,
+      "width": 1
+    },
+    {
+      "source": "tx1_sample/faults",
+      "bit": 8,
+      "width": 2
+    },
+    {
+      "source": "tx1_dac/faults",
+      "bit": 10,
+      "width": 2
+    },
+    {
+      "source": "tx1_fir_fault/fault",
+      "bit": 12,
+      "width": 1
+    },
+    {
+      "source": "rx1_adc/faults",
+      "bit": 13,
+      "width": 2
+    },
+    {
+      "source": "rx1_sample/fault",
+      "bit": 15,
+      "width": 1
+    }
+  ],
+  "endpoints": [
+    {
+      "role": "downlink",
+      "antenna": 0
+    },
+    {
+      "role": "downlink",
+      "antenna": 1
+    },
+    {
+      "role": "uplink",
+      "antenna": 0
+    },
+    {
+      "role": "uplink",
+      "antenna": 1
+    },
+    {
+      "role": "prach",
+      "antenna": 0
+    },
+    {
+      "role": "prach",
+      "antenna": 1
+    }
+  ],
+  "fronthaul": {
+    "role": "fronthaul",
+    "transport": "eth_csr"
+  },
+  "network": {
+    "fec_modes": [
+      "rs-fec"
+    ],
+    "dma": "oru_dma",
+    "transport": "eth_csr",
+    "clock_hz": 245760000,
+    "address_width": 64,
+    "length_width": 23,
+    "tx_width": 64,
+    "rx_width": 64,
+    "host_payload": 9198,
+    "max_ethernet_payload": 9198,
+    "phc": "eth_phc",
+    "phc_irq": 4,
+    "phc_irq_concat": "radio_irqs",
+    "phc_irq_source": "irq4/dest_out",
+    "tx_irq": "irq2/dest_out",
+    "rx_irq": "irq3/dest_out",
+    "reg_names": [
+      "eth",
+      "phc"
+    ],
+    "interrupt_names": [
+      "phc"
+    ],
+    "line_rate_mbps": 25000
+  },
+  "tx_switch": {
+    "block": "radio_tdd_switch",
+    "antennas": 2,
+    "windows": 1,
+    "period_clocks": 1228800
+  }
+}

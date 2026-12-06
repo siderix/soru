@@ -1,0 +1,17 @@
+[Unit]
+Description=Siderix O-RU M-plane (sysrepo and netopeer2)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=root
+StateDirectory=siderix-oru
+UMask=0077
+ExecStart=/opt/siderix-nr/mplane-stack/venv/bin/python /opt/siderix-nr/mplane/ru_mplane.py serve --deployment /opt/siderix-nr/ru_deployment.json --config /opt/siderix-nr/carrier.json --state /var/lib/siderix-oru
+Restart=on-failure
+KillMode=control-group
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,63 @@
+{
+  "format": "siderix-nr-ru-activation-v1",
+  "du_mac": "02:00:00:00:00:02",
+  "vlan": 5,
+  "mtu": 1500,
+  "n_ta_offset_tc": 25600,
+  "endpoints": {
+    "tx0": {
+      "active": true,
+      "eaxc": 0,
+      "compression": {
+        "method": "bfp",
+        "bitwidth": 9,
+        "static": false
+      }
+    },
+    "tx1": {
+      "active": true,
+      "eaxc": 1,
+      "compression": {
+        "method": "bfp",
+        "bitwidth": 9,
+        "static": false
+      }
+    },
+    "rx0": {
+      "active": true,
+      "eaxc": 0,
+      "compression": {
+        "method": "bfp",
+        "bitwidth": 9,
+        "static": false
+      }
+    },
+    "rx1": {
+      "active": true,
+      "eaxc": 1,
+      "compression": {
+        "method": "bfp",
+        "bitwidth": 9,
+        "static": false
+      }
+    },
+    "prach0": {
+      "active": true,
+      "eaxc": 4,
+      "compression": {
+        "method": "bfp",
+        "bitwidth": 9,
+        "static": false
+      }
+    },
+    "prach1": {
+      "active": true,
+      "eaxc": 5,
+      "compression": {
+        "method": "bfp",
+        "bitwidth": 9,
+        "static": false
+      }
+    }
+  }
+}

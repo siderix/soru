@@ -1,0 +1,7 @@
+Source: https://github.com/alexforencich/verilog-ethernet
+Commit: 77320a9471d19c7dd383914bc049e02d9f4f1ffb
+License: MIT; COPYING and individual source notices retained.
+Selected sources; only trailing whitespace in lfsr.v comments normalized. Flow control disabled; 64-bit interface selected.
+ptp_clock.v and ptp_clock_cdc.v: byte-identical to the pinned source; no modifications.
+ptp_clock_cdc.tcl: byte-identical syn/vivado timing constraints from the same commit.
+eth_mac_10g.v is the shared width-based MAC used at 25G; its upstream name is retained.

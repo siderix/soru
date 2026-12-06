@@ -1,0 +1,37 @@
+diff --git a/lib/ofh/transmitter/ofh_uplane_fragment_size_calculator.cpp b/lib/ofh/transmitter/ofh_uplane_fragment_size_calculator.cpp
+index f38d79e..6b05d1d 100644
+--- a/lib/ofh/transmitter/ofh_uplane_fragment_size_calculator.cpp
++++ b/lib/ofh/transmitter/ofh_uplane_fragment_size_calculator.cpp
+@@ -77,8 +77,10 @@ bool ofh_uplane_fragment_size_calculator::calculate_fragment_size(unsigned& frag
+     return true;
+   }
+ 
+-  fragment_nof_prbs = nof_prbs_fit_in_frame;
+-  next_fragment_start_prb_index += nof_prbs_fit_in_frame;
++  // numPrbu=0 denotes the whole carrier, not an arbitrary range above 255.
++  // Partial fragments must fit the explicit eight-bit count.
++  fragment_nof_prbs = std::min(nof_prbs_fit_in_frame, 255U);
++  next_fragment_start_prb_index += fragment_nof_prbs;
+ 
+   return false;
+ }
+@@ -88,9 +90,14 @@ unsigned ofh_uplane_fragment_size_calculator::calculate_nof_segments(units::byte
+                                                                      const ru_compression_params& compr_params,
+                                                                      units::bytes                 headers_size)
+ {
+-  units::bytes prb_size              = get_prb_data_size(compr_params);
+-  units::bytes frame_size_data       = frame_size - headers_size;
+-  unsigned     nof_prbs_fit_in_frame = frame_size_data.value() / prb_size.value();
+-
+-  return std::ceil(static_cast<float>(nof_prbs) / nof_prbs_fit_in_frame);
++  ocudu_assert(frame_size > headers_size, "Frame cannot hold its headers");
++  ofh_uplane_fragment_size_calculator fragments(0, nof_prbs, compr_params);
++  unsigned start = 0, count = 0, segments = 0;
++  bool last = false;
++  while (!last) {
++    last = fragments.calculate_fragment_size(start, count, (frame_size - headers_size).value());
++    ocudu_assert(count, "Frame cannot hold a PRB");
++    ++segments;
++  }
++  return segments;
+ }

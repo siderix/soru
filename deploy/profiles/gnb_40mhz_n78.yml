@@ -1,0 +1,55 @@
+# Reference OCUDU / O-DU configuration for 40 MHz n78 (30 kHz SCS, 2T2R, BFP9)
+# Compatible with O-RU reception window t2a_min_up = 100 us (+ 20 us T12 budget -> t1a_min_up = 120 us).
+# Replace network_interface and MAC addresses to match your O-DU NIC and O-RU board.
+cell_cfg:
+  dl_arfcn: 641676
+  band: 78
+  channel_bandwidth_MHz: 40
+  common_scs: 30
+  pci: 1
+  nof_antennas_dl: 2
+  nof_antennas_ul: 2
+  prach:
+    prach_config_index: 159
+    prach_root_sequence_index: 1
+    zero_correlation_zone: 0
+  tdd_ul_dl_cfg:
+    dl_ul_tx_period: 10
+    nof_dl_slots: 7
+    nof_ul_slots: 2
+    nof_dl_symbols: 6
+    nof_ul_symbols: 4
+  pdcch:
+    common:
+      coreset0_index: 13
+      ss0_index: 0
+ru_ofh:
+  is_prach_cp_enabled: true
+  cplane_prach_fft_len: 4096
+  compr_method_dl: bfp
+  compr_bitwidth_dl: 9
+  compr_method_ul: bfp
+  compr_bitwidth_ul: 9
+  compr_method_prach: bfp
+  compr_bitwidth_prach: 9
+  enable_ul_static_compr_hdr: false
+  enable_dl_static_compr_hdr: false
+  iq_scaling: 5.5
+  t1a_max_cp_dl: 556
+  t1a_min_cp_dl: 286
+  t1a_max_cp_ul: 535
+  t1a_min_cp_ul: 286
+  t1a_max_up: 390
+  t1a_min_up: 120
+  ta4_max: 457
+  ta4_min: 36
+  cells:
+  - network_interface: eth1
+    du_mac_addr: 02:00:00:00:00:02
+    ru_mac_addr: 02:00:00:00:00:01
+    mtu: 1500
+    vlan_tag_cp: 5
+    vlan_tag_up: 5
+    dl_port_id: [0, 1]
+    ul_port_id: [0, 1]
+    prach_port_id: [4, 5]

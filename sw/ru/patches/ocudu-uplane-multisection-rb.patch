@@ -1,0 +1,87 @@
+diff --git a/include/ocudu/ofh/serdes/ofh_uplane_message_decoder_properties.h b/include/ocudu/ofh/serdes/ofh_uplane_message_decoder_properties.h
+index f19dee1..5f9f468 100644
+--- a/include/ocudu/ofh/serdes/ofh_uplane_message_decoder_properties.h
++++ b/include/ocudu/ofh/serdes/ofh_uplane_message_decoder_properties.h
+@@ -6,14 +6,15 @@
+ #include "ocudu/adt/complex.h"
+ #include "ocudu/adt/static_vector.h"
+ #include "ocudu/ofh/serdes/ofh_uplane_message_properties.h"
++#include "oran_contract.hpp"
+ #include "ocudu/ran/resource_block.h"
+ #include <optional>
+ 
+ namespace ocudu {
+ namespace ofh {
+ 
+-/// Maximum number of supported sections.
+-constexpr unsigned MAX_NOF_SUPPORTED_SECTIONS = 1U;
++/// Advertised O-RU maximum sections per symbol.
++constexpr unsigned MAX_NOF_SUPPORTED_SECTIONS = nrru::oran::kIpMaxSectionsPerSymbol;
+ 
+ /// Open Fronthaul User-Plane section parameters.
+ struct uplane_section_fields {
+@@ -51,7 +52,7 @@ struct uplane_section_params : uplane_section_fields {
+ /// Open Fronthaul User-Plane message decoder results.
+ struct uplane_message_decoder_results {
+   /// Maximum number of sections supported by this result.
+-  static constexpr unsigned RESULTS_MAX_NOF_SUPPORTED_SECTIONS = 2U;
++  static constexpr unsigned RESULTS_MAX_NOF_SUPPORTED_SECTIONS = MAX_NOF_SUPPORTED_SECTIONS;
+ 
+   /// Open Fronthaul User-Plane message parameters.
+   uplane_message_params params;
+diff --git a/include/ocudu/ofh/serdes/ofh_uplane_message_properties.h b/include/ocudu/ofh/serdes/ofh_uplane_message_properties.h
+index 7fb2eaf..35058d8 100644
+--- a/include/ocudu/ofh/serdes/ofh_uplane_message_properties.h
++++ b/include/ocudu/ofh/serdes/ofh_uplane_message_properties.h
+@@ -30,6 +30,8 @@ struct uplane_message_params {
+   ru_compression_params compression_params;
+   /// Identifier coupling this section to its C-plane description.
+   unsigned section_id = 0;
++  /// Resource block stride indicator.
++  rb_id_type rb = rb_id_type::every_rb_used;
+ };
+ 
+ } // namespace ofh
+diff --git a/lib/ofh/serdes/ofh_uplane_message_builder_impl.cpp b/lib/ofh/serdes/ofh_uplane_message_builder_impl.cpp
+index 9db5d06..c55f196 100644
+--- a/lib/ofh/serdes/ofh_uplane_message_builder_impl.cpp
++++ b/lib/ofh/serdes/ofh_uplane_message_builder_impl.cpp
+@@ -50,7 +50,7 @@ static uint8_t encode_slot_lsb_and_symbol(const uplane_message_params& params)
+ static uint8_t encode_sect_id_rb_symbols(const uplane_message_params& params)
+ {
+   uint8_t octet = uint8_t(params.section_id & 0xf) << 4u;
+-  octet |= uint8_t(rb_id_type::every_rb_used) << 3u;
++  octet |= uint8_t(params.nof_prb > 255 ? rb_id_type::every_rb_used : params.rb) << 3u;
+   octet |= uint8_t(symbol_incr_type::current_symbol_number) << 2u;
+   octet |= uint8_t(params.start_prb >> 8u) & 0x3;
+ 
+diff --git a/lib/ofh/serdes/ofh_uplane_message_decoder_impl.cpp b/lib/ofh/serdes/ofh_uplane_message_decoder_impl.cpp
+index 2099e8d..c3e257c 100644
+--- a/lib/ofh/serdes/ofh_uplane_message_decoder_impl.cpp
++++ b/lib/ofh/serdes/ofh_uplane_message_decoder_impl.cpp
+@@ -158,7 +158,7 @@ bool uplane_message_decoder_impl::decode_all_sections(uplane_message_view&    re
+ 
+     // Incomplete sections force the exit of the loop.
+     if (OCUDU_UNLIKELY(status == decoded_section_status::incomplete)) {
+-      break;
++      return false;
+     }
+ 
+     if (OCUDU_UNLIKELY(status == decoded_section_status::malformed)) {
+@@ -171,7 +171,7 @@ bool uplane_message_decoder_impl::decode_all_sections(uplane_message_view&    re
+       return false;
+     }
+ 
+-    if (OCUDU_UNLIKELY(results.sections.full())) {
++    if (OCUDU_UNLIKELY(results.sections.full() && deserializer.remaining_bytes())) {
+       logger.info("Sector#{}: dropped received Open Fronthaul message as this deserializer only supports '{}' section "
+                   "for slot '{}' and symbol '{}'",
+                   sector_id,
+@@ -262,6 +262,7 @@ uplane_message_decoder_impl::decode_section_header(uplane_section_fields&     re
+     nof_prb = ru_nof_prbs;
+     // Ignore received value and treat as 0 according to O-RAN.WG4.CUS.0-R003-v11.00 document section 8.3.3.12.
+     start_prb = 0;
++    results.is_every_rb_used = true;
+   }
+ 
+   return decoded_section_status::ok;

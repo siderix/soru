@@ -1,0 +1,17 @@
+[Unit]
+Description=Siderix NR lower-PHY FPGA node
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/siderix-nr
+Environment=BOARD=RFSoC4x2
+Environment=XILINX_XRT=/usr
+EnvironmentFile=/etc/siderix-nr.env
+ExecStart=/usr/local/share/pynq-venv/bin/python -u /opt/siderix-nr/node.py
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=15
+UMask=0077

@@ -1,0 +1,43 @@
+{
+  "format": "soru-carrier-profile-v1",
+  "carrier": {
+    "band": 48,
+    "dl_arfcn": 641676,
+    "center_freq_hz": 3625140000,
+    "scs_khz": 30,
+    "numerology": 1,
+    "channel_bandwidth_mhz": 100,
+    "n_rb": 273,
+    "fft_size": 4096,
+    "cyclic_prefix": "normal",
+    "sample_rate_hz": 122880000,
+    "nof_antennas_dl": 2,
+    "nof_antennas_ul": 2,
+    "pci": 1,
+    "coreset0_index": 13,
+    "ss0_index": 0
+  },
+  "tdd": {
+    "period_slots": 10,
+    "nof_dl_slots": 7,
+    "nof_ul_slots": 2,
+    "special_slot_dl_symbols": 6,
+    "special_slot_ul_symbols": 4,
+    "slot_pattern": "DDDDDDDSUU"
+  },
+  "compression": {
+    "method": "bfp",
+    "bitwidth": 9
+  },
+  "prach": {
+    "fft_size": 4096,
+    "config_index": 159,
+    "root_sequence_index": 1,
+    "zero_correlation_zone": 0
+  },
+  "selectable_bandwidths_mhz": [
+    20,
+    40,
+    100
+  ]
+}

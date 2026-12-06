@@ -1,0 +1,298 @@
+# RealDigital RFSoC 4x2 (Zynq UltraScale+ RFSoC XCZU48DR).
+#
+# Part and board_part match the Xilinx RFSoC-PYNQ base overlay
+# (boards/RFSoC4x2/base/base.tcl). The board_part requires the
+# RealDigital board files to be installed in Vivado; the bare part
+# string below is sufficient for kernel-only synthesis flows.
+name = "rfsoc4x2"
+part = "xczu48dr-ffvg1517-2-e"
+board_part = "realdigital.org:rfsoc4x2:part0:1.0"
+vivado_min_version = "2022.1"
+
+# Connector map: RealDigital reference manual, Appendix A; labels as printed
+# on the board (manual p.6: "ADCA and ADCB (as labelled on the board)"); xrfdc uses logical
+# blocks 0/1 for this board's dual ADC tiles, not physical slices 0/2.
+# AXIS names below describe complex RFDC operation (ADC I/Q on paired streams).
+[rfdc_ports.DAC_A]
+label = "DACA"
+kind = "dac"
+tile = 2
+physical_block = 0
+driver_block = 0
+analog_port = "vout20"
+axis_i = "s20"
+
+[rfdc_ports.DAC_B]
+label = "DACB"
+kind = "dac"
+tile = 0
+physical_block = 0
+driver_block = 0
+analog_port = "vout00"
+axis_i = "s00"
+
+[rfdc_ports.ADC_A]
+label = "ADCA"
+kind = "adc"
+tile = 2
+physical_block = 2
+driver_block = 1
+analog_port = "vin2_23"
+axis_i = "m22"
+axis_q = "m23"
+
+[rfdc_ports.ADC_B]
+label = "ADCB"
+kind = "adc"
+tile = 2
+physical_block = 0
+driver_block = 0
+analog_port = "vin2_01"
+axis_i = "m20"
+axis_q = "m21"
+
+[rfdc_ports.ADC_C]
+label = "ADCC"
+kind = "adc"
+tile = 0
+physical_block = 2
+driver_block = 1
+analog_port = "vin0_23"
+axis_i = "m02"
+axis_q = "m03"
+
+[rfdc_ports.ADC_D]
+label = "ADCD"
+kind = "adc"
+tile = 0
+physical_block = 0
+driver_block = 0
+analog_port = "vin0_01"
+axis_i = "m00"
+axis_q = "m01"
+
+# RFSoC 4x2 V3I1 schematic pages 17-18: ADC/DAC LMX2594 PLLs feed ADC2/DAC2
+# at 491.52 MHz, and tile 2 distributes its 3.93216 GS/s sample clock across
+# relay tile 1 to tile 0 (matches board.tcl radio_rfsoc4x2_mts_properties).
+[radio_mts]
+adc_source = 2
+dac_source = 2
+adc_reference_tile = 2
+dac_reference_tile = 2
+adc_tiles = 7
+adc_relays = [0, 1]
+dac_tiles = 7
+dac_relays = [0, 1]
+
+# PL RGB status LEDs. Pins are from the RFSoC-PYNQ base overlay
+# constraints (boards/RFSoC4x2/base/vivado/constraints/base.xdc).
+# The 4-bit white user LEDs are driven through the PS GPIO board
+# preset and are deliberately not listed here.
+[[xdc]]
+name = "rfsoc4x2_rgbleds.xdc"
+requires_ports = [
+  "RGB0_BLUE",
+  "RGB0_GREEN",
+  "RGB0_RED",
+  "RGB1_BLUE",
+  "RGB1_GREEN",
+  "RGB1_RED",
+]
+lines = [
+  "set_property PACKAGE_PIN AN8      [get_ports \"RGB0_BLUE\"]",
+  "set_property IOSTANDARD  LVCMOS18 [get_ports \"RGB0_BLUE\"]",
+  "set_property PACKAGE_PIN AM7      [get_ports \"RGB0_GREEN\"]",
+  "set_property IOSTANDARD  LVCMOS18 [get_ports \"RGB0_GREEN\"]",
+  "set_property PACKAGE_PIN AM8      [get_ports \"RGB0_RED\"]",
+  "set_property IOSTANDARD  LVCMOS18 [get_ports \"RGB0_RED\"]",
+  "set_property PACKAGE_PIN AT10     [get_ports \"RGB1_BLUE\"]",
+  "set_property IOSTANDARD  LVCMOS18 [get_ports \"RGB1_BLUE\"]",
+  "set_property PACKAGE_PIN AP8      [get_ports \"RGB1_GREEN\"]",
+  "set_property IOSTANDARD  LVCMOS18 [get_ports \"RGB1_GREEN\"]",
+  "set_property PACKAGE_PIN AR12     [get_ports \"RGB1_RED\"]",
+  "set_property IOSTANDARD  LVCMOS18 [get_ports \"RGB1_RED\"]",
+]
+
+# PL white user LEDs. Pins from the RealDigital RFSoC 4x2 reference
+# constraints (4x2_LED_PB__SW.xdc). `examples/arcade_games` drives these from the
+# synchronized pushbutton state as a hardware input probe.
+[[xdc]]
+name = "rfsoc4x2_userleds.xdc"
+requires_ports = ["W_LED_0", "W_LED_1", "W_LED_2", "W_LED_3"]
+lines = [
+  "set_property PACKAGE_PIN AR11     [get_ports \"W_LED_0\"]",
+  "set_property IOSTANDARD  LVCMOS18 [get_ports \"W_LED_0\"]",
+  "set_property PACKAGE_PIN AW10     [get_ports \"W_LED_1\"]",
+  "set_property IOSTANDARD  LVCMOS18 [get_ports \"W_LED_1\"]",
+  "set_property PACKAGE_PIN AT11     [get_ports \"W_LED_2\"]",
+  "set_property IOSTANDARD  LVCMOS18 [get_ports \"W_LED_2\"]",
+  "set_property PACKAGE_PIN AU10     [get_ports \"W_LED_3\"]",
+  "set_property IOSTANDARD  LVCMOS18 [get_ports \"W_LED_3\"]",
+]
+
+# PL pushbuttons. Pins are from the RealDigital RFSoC 4x2 reference
+# constraints. `examples/arcade_games` uses PB_0..PB_3 as up/down/left/right.
+[[xdc]]
+name = "rfsoc4x2_pushbuttons.xdc"
+requires_ports = ["PB_0", "PB_1", "PB_2", "PB_3"]
+lines = [
+  "set_property PACKAGE_PIN AV12     [get_ports \"PB_0\"]",
+  "set_property IOSTANDARD  LVCMOS18 [get_ports \"PB_0\"]",
+  "set_property PACKAGE_PIN AV10     [get_ports \"PB_1\"]",
+  "set_property IOSTANDARD  LVCMOS18 [get_ports \"PB_1\"]",
+  "set_property PACKAGE_PIN AW9      [get_ports \"PB_2\"]",
+  "set_property IOSTANDARD  LVCMOS18 [get_ports \"PB_2\"]",
+  "set_property PACKAGE_PIN AT12     [get_ports \"PB_3\"]",
+  "set_property IOSTANDARD  LVCMOS18 [get_ports \"PB_3\"]",
+  "# RFSoC 4x2 user pushbuttons are active high (RealDigital reference manual:",
+  "# 'All GPIO inputs and outputs are active high, except the URST button').",
+  "# The board has no external pull, so a released button floats and reads",
+  "# unpredictably; enable the internal pull-down so released = 0, pressed = 1.",
+  "set_property PULLTYPE PULLDOWN [get_ports {PB_0 PB_1 PB_2 PB_3}]",
+  "# PL pushbuttons are asynchronous to the fabric clock and enter a two-flop synchronizer.",
+  "set_false_path -from [get_ports {PB_0 PB_1 PB_2 PB_3}]",
+]
+
+# PL slide switches. SW_0 is the least-significant bit and SW_3 is the
+# most-significant bit of the arcade motion-speed setting.
+[[xdc]]
+name = "rfsoc4x2_switches.xdc"
+requires_ports = ["SW_0", "SW_1", "SW_2", "SW_3"]
+lines = [
+  "set_property PACKAGE_PIN AN13     [get_ports \"SW_0\"]",
+  "set_property IOSTANDARD  LVCMOS18 [get_ports \"SW_0\"]",
+  "set_property PACKAGE_PIN AU12     [get_ports \"SW_1\"]",
+  "set_property IOSTANDARD  LVCMOS18 [get_ports \"SW_1\"]",
+  "set_property PACKAGE_PIN AW11     [get_ports \"SW_2\"]",
+  "set_property IOSTANDARD  LVCMOS18 [get_ports \"SW_2\"]",
+  "set_property PACKAGE_PIN AV11     [get_ports \"SW_3\"]",
+  "set_property IOSTANDARD  LVCMOS18 [get_ports \"SW_3\"]",
+  "set_false_path -from [get_ports {SW_0 SW_1 SW_2 SW_3}]",
+]
+
+# J7 1PPS / IRIG comparator output. The front-end is AC coupled, so consumers
+# edge-detect the pulse; radio_timebase / radio_pps_monitor contain the PPS
+# synchronizer used for RF time. Pin and I/O standard are from the RFSoC 4x2
+# reference manual.
+[[xdc]]
+name = "rfsoc4x2_radio_pps.xdc"
+requires_ports = ["radio_pps"]
+lines = [
+  "set_property PACKAGE_PIN AJ13     [get_ports \"radio_pps\"]",
+  "set_property IOSTANDARD  LVCMOS18 [get_ports \"radio_pps\"]",
+  "set_false_path -from [get_ports \"radio_pps\"]",
+]
+
+# RFSoC 4x2 PMOD0 2x6 header (Bank 64 LVCMOS18 -> 3.3 V via NVT2008 level shifter):
+# Top row (active-high TX):    PMOD0_0 (pin 1, AF16) = Ch 0, PMOD0_1 (pin 2, AG17) = Ch 1
+# Bottom row (complementary):  PMOD0_4 (pin 7, AF15) = Ch 0_N, PMOD0_5 (pin 8, AF17) = Ch 1_N
+# Vertical 0/4 and 1/5 pairs let each channel connect via a 2x1 header directly
+# to dual-control SPDT T/R switches. Pull-downs on active-high pins and pull-ups
+# on active-low pins guarantee fail-safe RX during configuration and reset.
+[tx_switch]
+ports = ["PMOD0_0", "PMOD0_1"]
+headers = [
+  "RFSoC 4x2 PMOD0 pin 1 (AF16, TX0_EN active-high)",
+  "RFSoC 4x2 PMOD0 pin 2 (AG17, TX1_EN active-high)",
+]
+complementary_ports = ["PMOD0_4", "PMOD0_5"]
+complementary_headers = [
+  "RFSoC 4x2 PMOD0 pin 7 (AF15, TX0_EN_N active-low)",
+  "RFSoC 4x2 PMOD0 pin 8 (AF17, TX1_EN_N active-low)",
+]
+
+[[xdc]]
+name = "rfsoc4x2_tdd_pmod.xdc"
+processing_order = "LATE"
+requires_ports = ["PMOD0_0", "PMOD0_1"]
+lines = [
+  "set_property PACKAGE_PIN AF16 [get_ports \"PMOD0_0\"]",
+  "set_property PACKAGE_PIN AG17 [get_ports \"PMOD0_1\"]",
+  "set_property IOSTANDARD LVCMOS18 [get_ports {PMOD0_0 PMOD0_1}]",
+  "set_property PULLTYPE PULLDOWN [get_ports \"PMOD0_0\"]",
+  "if {[llength [get_ports -quiet \"PMOD0_4\"]] == 0} { set_property PULLTYPE PULLUP [get_ports \"PMOD0_1\"] } else { set_property PULLTYPE PULLDOWN [get_ports \"PMOD0_1\"] }",
+  "set tr_switch_pads [get_ports {PMOD0_0 PMOD0_1}]",
+  "set tr_switch_regs [filter [all_fanin -flat -startpoints_only -only_cells -to $tr_switch_pads] {IS_SEQUENTIAL == 1}]",
+  "set_max_delay -datapath_only -from $tr_switch_regs -to $tr_switch_pads 50.0",
+]
+
+[[xdc]]
+name = "rfsoc4x2_tdd_pmod_dual_comp.xdc"
+processing_order = "LATE"
+requires_ports = ["PMOD0_0", "PMOD0_1", "PMOD0_4", "PMOD0_5"]
+lines = [
+  "set_property PACKAGE_PIN AF16 [get_ports \"PMOD0_0\"]",
+  "set_property PACKAGE_PIN AG17 [get_ports \"PMOD0_1\"]",
+  "set_property PACKAGE_PIN AF15 [get_ports \"PMOD0_4\"]",
+  "set_property PACKAGE_PIN AF17 [get_ports \"PMOD0_5\"]",
+  "set_property IOSTANDARD LVCMOS18 [get_ports {PMOD0_0 PMOD0_1 PMOD0_4 PMOD0_5}]",
+  "set_property PULLTYPE PULLDOWN [get_ports {PMOD0_0 PMOD0_1}]",
+  "set_property PULLTYPE PULLUP   [get_ports {PMOD0_4 PMOD0_5}]",
+  "set tr_switch_pads [get_ports {PMOD0_0 PMOD0_1 PMOD0_4 PMOD0_5}]",
+  "set tr_switch_regs [filter [all_fanin -flat -startpoints_only -only_cells -to $tr_switch_pads] {IS_SEQUENTIAL == 1}]",
+  "set_max_delay -datapath_only -from $tr_switch_regs -to $tr_switch_pads 50.0",
+]
+
+# LMK04828 OUT8 PL clock and OUT9 PL SYSREF pins used by AMD's RFSoC4x2 MTS
+# reference design. The selected LMK profile must supply the matching clock,
+# SYSREF rate and sourced input-delay window; the board map cannot infer them.
+[[xdc]]
+name = "rfsoc4x2_radio_mts.xdc"
+requires_ports = ["radio_pl_clk", "radio_pl_sysref"]
+lines = [
+  "set_property PACKAGE_PIN AN11     [get_ports \"radio_pl_clk\"]",
+  "set_property IOSTANDARD  LVCMOS18 [get_ports \"radio_pl_clk\"]",
+  "set_property PACKAGE_PIN AP18     [get_ports \"radio_pl_sysref\"]",
+  "set_property IOSTANDARD  LVCMOS18 [get_ports \"radio_pl_sysref\"]",
+]
+
+# RealDigital RFSoC 4x2 V3I1 schematic pages 16 & 23: LMK04828 DCLK_OUT8 and
+# SDCLK_OUT9 are AC-coupled differential pairs on HP banks 65/66 with external
+# 100-ohm resistors R283 and R284 (so internal DIFF_TERM_ADV stays TERM_NONE).
+[[xdc]]
+name = "rfsoc4x2_radio_diff_mts.xdc"
+requires_ports = ["radio_ref", "radio_sysref"]
+lines = [
+  "set_property PACKAGE_PIN AN11     [get_ports radio_ref_clk_p]",
+  "set_property PACKAGE_PIN AP11     [get_ports radio_ref_clk_n]",
+  "set_property IOSTANDARD  LVDS     [get_ports {radio_ref_clk_p radio_ref_clk_n}]",
+  "set_property DIFF_TERM_ADV TERM_NONE [get_ports {radio_ref_clk_p radio_ref_clk_n}]",
+  "set_property PACKAGE_PIN AP18     [get_ports radio_sysref_clk_p]",
+  "set_property PACKAGE_PIN AR18     [get_ports radio_sysref_clk_n]",
+  "set_property IOSTANDARD  LVDS     [get_ports {radio_sysref_clk_p radio_sysref_clk_n}]",
+  "set_property DIFF_TERM_ADV TERM_NONE [get_ports {radio_sysref_clk_p radio_sysref_clk_n}]",
+]
+
+# 100 GbE QSFP28 cage (GTY Quad 128, CMACE4_X0Y0, free-running 156.25 MHz Si5395
+# refclk on AA33/AA34, and module reset/lpmode/modsel sideband pins).
+[[xdc]]
+name = "rfsoc4x2_qsfp100g.xdc"
+requires_ports = ["qsfp_reset_l", "qsfp_lpmode", "qsfp_modsel_l"]
+lines = [
+  "set_property PACKAGE_PIN AA33 [get_ports qsfp_refclk_clk_p]",
+  "set_property PACKAGE_PIN AA34 [get_ports qsfp_refclk_clk_n]",
+  "set_property PACKAGE_PIN AL21 [get_ports qsfp_reset_l]",
+  "set_property PACKAGE_PIN AN22 [get_ports qsfp_lpmode]",
+  "set_property PACKAGE_PIN AK22 [get_ports qsfp_modsel_l]",
+  "set_property IOSTANDARD LVCMOS18 [get_ports {qsfp_reset_l qsfp_lpmode qsfp_modsel_l}]",
+]
+
+# External Renesas ClockMatrix 8A34001-EVK I2C controller on PMOD1_0/1
+# (AW13 SCL, AR13 SDA, GND on PMOD1 pin 5) plus optional divided 25GbE
+# recovered clock (390.625 MHz / 16 = 24.4140625 MHz) on PMOD1_2 (AU13).
+# FPGA pins are 1.8 V LVCMOS18 into the onboard NVT2008 pass-FET level shifter
+# (3.3 V with pull-ups on the physical PMOD1 0.1" header; set 8A34001-EVK
+# J4 / VDD_GPIO to 3.3 V).
+[[xdc]]
+name = "rfsoc4x2_clockmatrix_pmod1.xdc"
+requires_ports = ["clockmatrix_i2c", "synce_rec_clk"]
+lines = [
+  "set_property PACKAGE_PIN AW13     [get_ports clockmatrix_i2c_scl_io]",
+  "set_property PACKAGE_PIN AR13     [get_ports clockmatrix_i2c_sda_io]",
+  "set_property IOSTANDARD  LVCMOS18 [get_ports {clockmatrix_i2c_scl_io clockmatrix_i2c_sda_io}]",
+  "set_property PULLTYPE    PULLUP   [get_ports {clockmatrix_i2c_scl_io clockmatrix_i2c_sda_io}]",
+  "set_property PACKAGE_PIN AU13     [get_ports synce_rec_clk]",
+  "set_property IOSTANDARD  LVCMOS18 [get_ports synce_rec_clk]",
+  "set_false_path -from [get_ports {clockmatrix_i2c_scl_io clockmatrix_i2c_sda_io}]",
+  "set_false_path -to   [get_ports {clockmatrix_i2c_scl_io clockmatrix_i2c_sda_io synce_rec_clk}]",
+]

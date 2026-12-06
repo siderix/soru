@@ -1,0 +1,553 @@
+netopeer2 2.8.7 / sysrepo 5.1.0: native O-RAN supervision and reset
+
+Keep supervision with the native NETCONF session/subscription owner. One
+internal lifecycle event requests radio stop or a software-only management
+restart; this patch performs no radio, clock, RFDC, FPGA or OS operation.
+
+The existing pre- and post-RPC audit helper calls are retained unchanged.
+Append supervision-watchdog-reset and reset to the pinned vendor notification
+schema's RPC-name enum so both new native handlers emit valid audit events.
+Existing names and enum values are unchanged. Normative O-RAN schemas are
+untouched. test_supervision_netconf.py observes and strictly validates each
+handler's before/after events against the extended vendor schema.
+
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -126,6 +126,7 @@
+ #
+ set(SERVER_SRC
+     src/common.c
++    src/siderix_supervision.c
+     src/netconf.c
+     src/netconf_monitoring.c
+     src/netconf_nmda.c
+--- a/modules/netopeer-notifications@2026-01-05.yang
++++ b/modules/netopeer-notifications@2026-01-05.yang
+@@ -198,6 +198,15 @@
+                     description
+                         "ietf-netconf-private-candidate update RPC";
+                 }
++
++                enum supervision-watchdog-reset {
++                    description
++                        "o-ran-supervision supervision-watchdog-reset RPC";
++                }
++                enum reset {
++                    description
++                        "o-ran-operations reset RPC";
++                }
+             }
+             mandatory true;
+             description
+--- a/src/common.c
++++ b/src/common.c
+@@ -46,6 +46,7 @@
+ #include <sysrepo/netconf_acm.h>
+ 
+ #include "common.h"
++#include "siderix_supervision.h"
+ #include "compat.h"
+ #include "log.h"
+ #include "netconf_monitoring.h"
+@@ -697,7 +698,7 @@
+ }
+ 
+ int
+-np_new_session_cb(const char *UNUSED(client_name), struct nc_session *new_session, void *UNUSED(user_data))
++np_new_session_cb(const char *client_name, struct nc_session *new_session, void *UNUSED(user_data))
+ {
+     int c;
+     sr_session_ctx_t *sr_sess = NULL;
+@@ -743,6 +744,12 @@
+     user_sess->use_private_cand = nc_session_cpblt(new_session,
+             "urn:ietf:params:netconf:capability:private-candidate:1.0") ? 1 : 0;
+ 
++    if (np_su_register(new_session, client_name)) {
++        ERR("Registering native supervision session failed.");
++        c = SR_ERR_INTERNAL;
++        goto error;
++    }
++
+     /* generate ietf-netconf-notification's netconf-session-start event for sysrepo */
+     np_send_notif_session_start(new_session, np2srv.sr_sess, np2srv.sr_timeout);
+ 
+@@ -762,6 +769,7 @@
+     return 0;
+ 
+ error:
++    np_su_remove(new_session);
+     ncm_session_del(new_session);
+     sr_session_stop(sr_sess);
+     free(user_sess);
+--- a/src/main.c
++++ b/src/main.c
+@@ -38,6 +38,7 @@
+ #include <sysrepo/subscribed_notifications.h>
+ 
+ #include "common.h"
++#include "siderix_supervision.h"
+ #include "compat.h"
+ #include "config.h"
+ #include "log.h"
+@@ -127,6 +128,8 @@
+ {
+     struct np_user_sess *user_sess;
+     uint32_t i;
++
++    np_su_remove(session);
+ 
+     /* remove from PS structure */
+     if (nc_ps_del_session(np2srv.nc_ps, session)) {
+@@ -331,6 +334,10 @@
+         if (!strcmp(LYD_NAME(rpc), "create-subscription")) {
+             rpc_cb = np2srv_rpc_subscribe_cb;
+         }
++    } else if (!strcmp(lyd_owner_module(rpc)->name, "o-ran-supervision")) {
++        if (!strcmp(LYD_NAME(rpc), "supervision-watchdog-reset")) rpc_cb = np_su_watchdog;
++    } else if (!strcmp(lyd_owner_module(rpc)->name, "o-ran-operations")) {
++        if (!strcmp(LYD_NAME(rpc), "reset")) rpc_cb = np_su_reset;
+     } else if (!strcmp(lyd_owner_module(rpc)->name, "ietf-netconf-nmda")) {
+         /* ietf-netconf-nmda */
+         if (!strcmp(LYD_NAME(rpc), "get-data")) {
+@@ -769,6 +776,8 @@
+         goto cleanup;
+     }
+ 
++    np_su_ch_failed(client_name);
++
+     /* create the notification */
+     rc = lyd_new_path(NULL, ly_ctx, "/netopeer-notifications:netconf-call-home-endpoint-fail", NULL, 0, &ntf);
+     if (rc) {
+@@ -1413,6 +1422,11 @@
+ #endif
+ 
+     while (ATOMIC_LOAD_RELAXED(loop_continue)) {
++        if (!idx && np_su_poll()) {
++            ERR("Native supervision failed; stopping management with a counted lifecycle fault.");
++            ATOMIC_STORE_RELAXED(loop_continue, 0);
++            break;
++        }
+         /* try to accept new NETCONF sessions */
+         server_accept_session();
+ 
+@@ -1431,6 +1445,7 @@
+             VRB("Session %d: thread %d event bad RPC.", nc_session_get_id(ncs), idx);
+         }
+         if (rc & NC_PSPOLL_RPC) {
++            np_su_reply_sent(ncs);  /* nc_ps_poll has sent the RPC reply. */
+             ncm_session_rpc(ncs);
+             VRB("Session %d: thread %d event new RPC.", nc_session_get_id(ncs), idx);
+         }
+@@ -1760,6 +1775,7 @@
+ cleanup:
+     VRB("Server terminated.");
+ 
++    np_su_shutdown();
+     /* destroy the server */
+     server_destroy();
+ 
+--- a/src/netconf.c
++++ b/src/netconf.c
+@@ -36,6 +36,7 @@
+ #include <sysrepo/subscribed_notifications.h>
+ 
+ #include "common.h"
++#include "siderix_supervision.h"
+ #include "compat.h"
+ #include "log.h"
+ #include "netconf_confirmed_commit.h"
+@@ -1143,6 +1144,11 @@
+         }
+     }
+ 
++    if (np_su_subscription(user_sess, stream, xp_filter, &stop, 0)) {
++        reply = np_reply_err_op_failed(NULL, LYD_CTX(rpc), "Cannot arm native supervision.");
++        goto cleanup;
++    }
++
+     /* OK reply */
+     reply = np_reply_success(rpc, NULL);
+ 
+--- a/src/netconf_subscribed_notifications.c
++++ b/src/netconf_subscribed_notifications.c
+@@ -32,6 +32,7 @@
+ #include <sysrepo/subscribed_notifications.h>
+ 
+ #include "common.h"
++#include "siderix_supervision.h"
+ #include "compat.h"
+ #include "log.h"
+ #include "netconf_monitoring.h"
+@@ -148,6 +149,7 @@
+         return SR_ERR_NOT_FOUND;
+     }
+ 
++    np_su_cancel(sub->nc_id, sub_id);
+     /* free members */
+     free(sub->filter_name);
+     lyd_free_siblings(sub->subtree_filter);
+@@ -719,6 +721,11 @@
+     /* set ongoing notifications flag */
+     nc_session_inc_notif_status(user_sess->ntf_arg.nc_sess);
+ 
++    if (!is_yp && np_su_subscription(user_sess, stream, xp, &stop, sub_id)) {
++        reply = np_reply_err_op_failed(NULL, LYD_CTX(rpc), "Cannot arm native supervision.");
++        goto cleanup;
++    }
++
+     /* data reply */
+     reply = np_reply_success(rpc, output);
+     output = NULL;
+@@ -1215,6 +1222,11 @@
+         goto cleanup;
+     }
+ 
++    if (!is_yp && np_su_subscription(user_sess, NULL, xp, &stop, sub_id)) {
++        reply = np_reply_err_op_failed(NULL, LYD_CTX(rpc), "Cannot update native supervision.");
++        goto cleanup;
++    }
++
+     /* OK reply */
+     reply = np_reply_success(rpc, NULL);
+ 
+--- /dev/null
++++ b/src/siderix_supervision.c
+@@ -0,0 +1,320 @@
++/* MP v22 6.7/14.1: one timer owner alongside native NETCONF sessions.
++ * The application receives one typed lifecycle event; no hardware access here.
++ */
++#include "siderix_supervision.h"
++#include "log.h"
++#include <stdlib.h>
++#include <string.h>
++#include <stdio.h>
++#include <libyang/libyang.h>
++#include <sysrepo/netconf_acm.h>
++#include <sysrepo/subscribed_notifications.h>
++
++struct subscription { uint32_t id; unsigned matched; char *stream; struct timespec stop; struct subscription *next; };
++struct supervised {
++    struct nc_session *nc;
++    char *client;
++    unsigned active, reset_pending, notification_pending;
++    struct timespec notification, guard;
++    struct subscription *subscriptions;
++    struct supervised *next;
++};
++struct lost_client { char *name; unsigned attempts, exhausting; struct lost_client *next; };
++static struct supervised *sessions;
++static struct lost_client *lost;
++static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
++static unsigned stopping, radio_stopped = 1, event_errors, reconnect_refused;
++
++static int reached(struct timespec now, struct timespec at) {
++    return now.tv_sec > at.tv_sec || (now.tv_sec == at.tv_sec && now.tv_nsec >= at.tv_nsec);
++}
++static struct supervised *find(struct nc_session *nc) {
++    struct supervised *s;
++    for (s = sessions; s && s->nc != nc; s = s->next) {}
++    return s;
++}
++static unsigned subscribed(struct supervised *s) {
++    struct subscription *p;
++    for (p = s->subscriptions; p; p = p->next) if (p->matched) return 1;
++    return 0;
++}
++static unsigned active(void) {
++    struct supervised *s; unsigned n = 0;
++    for (s = sessions; s; s = s->next) n += s->active;
++    return n;
++}
++static int event(const char *action, const char *reason, uint32_t sid) {
++    const struct ly_ctx *ctx;
++    struct lyd_node *n = NULL;
++    char id[11]; int rc;
++    ctx = sr_session_acquire_context(np2srv.sr_sess);
++    rc = lyd_new_path(NULL, ctx, "/siderix-radio-lifecycle:radio-lifecycle", NULL, 0, &n);
++    if (!rc) rc = lyd_new_term(n, NULL, "action", action, 0, NULL);
++    if (!rc) rc = lyd_new_term(n, NULL, "reason", reason, 0, NULL);
++    snprintf(id, sizeof id, "%u", sid);
++    if (!rc) rc = lyd_new_term(n, NULL, "session-id", id, 0, NULL);
++    if (!rc) rc = sr_notif_send_tree(np2srv.sr_sess, n, 2000, 1);
++    lyd_free_tree(n); sr_session_release_context(np2srv.sr_sess);
++    if (rc) ERR("supervision_event_errors=%u: radio lifecycle delivery failed (%d).", ++event_errors, rc);
++    return rc ? -1 : 0;
++}
++static int stop_last(const char *reason, uint32_t sid) {
++    if (!active() && !radio_stopped && !stopping) {
++        radio_stopped = 1;
++        return event("radio-stop", reason, sid);
++    }
++    return 0;
++}
++static void recovered(const char *client) {
++    struct lost_client **p = &lost, *old;
++    if (!client) return;
++    while (*p) {
++        if (!strcmp((*p)->name, client)) { old = *p; *p = old->next; free(old->name); free(old); return; }
++        p = &(*p)->next;
++    }
++}
++int np_su_register(struct nc_session *nc, const char *client) {
++    struct supervised *s = calloc(1, sizeof *s);
++    if (!s) return -1;
++    s->nc = nc;
++    if (client && !(s->client = strdup(client))) { free(s); return -1; }
++    pthread_mutex_lock(&lock);
++    if (client) {
++        struct lost_client *p;
++        for (p = lost; p; p = p->next) if (!strcmp(p->name, client) && p->exhausting) {
++            ERR("supervision_reconnect_refused=%u: controller %s has exhausted retries.", ++reconnect_refused, client);
++            pthread_mutex_unlock(&lock); free(s->client); free(s); return -1;
++        }
++    }
++    recovered(client); s->next = sessions; sessions = s;
++    pthread_mutex_unlock(&lock);
++    return 0;
++}
++void np_su_remove(struct nc_session *nc) {
++    struct supervised **p = &sessions, *s;
++    pthread_mutex_lock(&lock);
++    for (; *p && (*p)->nc != nc; p = &(*p)->next) {}
++    if (*p) {
++        s = *p; *p = s->next;
++        if (s->active && stop_last("last-subscriber", nc_session_get_id(nc))) abort();
++        while (s->subscriptions) { struct subscription *sub = s->subscriptions; s->subscriptions = sub->next; free(sub->stream); free(sub); }
++        free(s->client); free(s);
++    }
++    pthread_mutex_unlock(&lock);
++}
++static struct lyd_node *notification(struct nc_session *nc) {
++    const struct ly_ctx *ctx;
++    struct lyd_node *n = NULL;
++    const struct lys_module *features;
++    char sid[11];
++    ctx = sr_acquire_context(np2srv.sr_conn);
++    if (lyd_new_path(NULL, ctx, "/o-ran-supervision:supervision-notification", NULL, 0, &n)) goto done;
++    features = ly_ctx_get_module_implemented(ctx, "o-ran-wg4-features");
++    if (features && lys_feature_value(features, "SUPERVISION-WITH-SESSION-ID") == LY_SUCCESS) {
++        snprintf(sid, sizeof sid, "%u", nc_session_get_id(nc));
++        if (lyd_new_term(n, NULL, "session-id", sid, 0, NULL)) { lyd_free_tree(n); n = NULL; }
++    }
++done:
++    sr_release_context(np2srv.sr_conn);
++    return n;
++}
++static int watchdog_values(const struct lyd_node *rpc, unsigned *interval, unsigned *overhead) {
++    struct lyd_node *n;
++    if (lyd_find_path(rpc, "supervision-notification-interval", 0, &n)) return -1;
++    *interval = strtoul(lyd_get_value(n), NULL, 10);
++    if (lyd_find_path(rpc, "guard-timer-overhead", 0, &n)) return -1;
++    *overhead = strtoul(lyd_get_value(n), NULL, 10);
++    return 0;
++}
++static void arm(struct supervised *s, unsigned interval, unsigned overhead) {
++    s->active = 1; s->notification_pending = 1;
++    s->notification = s->guard = np_gettimespec(0);
++    s->notification.tv_sec += interval; s->guard.tv_sec += interval + overhead;
++    radio_stopped = 0;
++}
++void np_su_cancel(uint32_t sid, uint32_t id) {
++    struct supervised *s; struct subscription **p, *old;
++    pthread_mutex_lock(&lock);
++    for (s = sessions; s && nc_session_get_id(s->nc) != sid; s = s->next) {}
++    if (s) {
++        for (p = &s->subscriptions; *p && (*p)->id != id; p = &(*p)->next) {}
++        if (*p) { old = *p; *p = old->next; free(old->stream); free(old); }
++        if (!subscribed(s) && s->active) { s->active = 0; if (stop_last("last-subscriber", sid)) abort(); }
++    }
++    pthread_mutex_unlock(&lock);
++}
++int np_su_subscription(struct np_user_sess *us, const char *stream, const char *filter,
++        const struct timespec *stop, uint32_t id) {
++    struct supervised *s; struct lyd_node *n = NULL, *defaults = NULL;
++    struct ly_set *modules = NULL, *matches = NULL; struct subscription *sub;
++    unsigned i, interval = 0, overhead = 0; int admitted = 0, rc = -1; char *selected = NULL;
++    pthread_mutex_lock(&lock); s = find(us->ntf_arg.nc_sess);
++    if (!stream && s) {
++        for (sub = s->subscriptions; sub && sub->id != id; sub = sub->next) {}
++        if (sub) selected = strdup(sub->stream);
++    } else if (stream) selected = strdup(stream);
++    pthread_mutex_unlock(&lock);
++    if (!selected) goto done;
++    if (srsn_stream_collect_mods(selected, filter, sr_acquire_context(np2srv.sr_conn), &modules)) {
++        sr_release_context(np2srv.sr_conn); goto done;
++    }
++    sr_release_context(np2srv.sr_conn);
++    for (i = 0; i < modules->count; ++i)
++        if (!strcmp(((const struct lys_module *)modules->objs[i])->name, "o-ran-supervision")) admitted = 1;
++    if (admitted) {
++        n = notification(us->ntf_arg.nc_sess);
++        if (!n) goto done;
++        if (sr_nacm_check_operation(us->sess, n)) admitted = 0;
++        if (admitted && filter && (lyd_find_xpath(n, filter, &matches) || !matches->count)) admitted = 0;
++    }
++    if (admitted) {
++        /* The unchanged schema is the only authority for watchdog defaults. */
++        if (lyd_new_path(NULL, sr_acquire_context(np2srv.sr_conn),
++                "/o-ran-supervision:supervision-watchdog-reset", NULL, 0, &defaults)) {
++            sr_release_context(np2srv.sr_conn); goto done;
++        }
++        sr_release_context(np2srv.sr_conn);
++        if (lyd_validate_op(defaults, NULL, LYD_TYPE_RPC_YANG, NULL) || watchdog_values(defaults, &interval, &overhead)) goto done;
++    }
++    pthread_mutex_lock(&lock); s = find(us->ntf_arg.nc_sess);
++    if (s) {
++        for (sub = s->subscriptions; sub && sub->id != id; sub = sub->next) {}
++        if (!sub) { sub = calloc(1, sizeof *sub); if (!sub) abort(); sub->id = id; sub->next = s->subscriptions; s->subscriptions = sub; }
++        free(sub->stream); sub->stream = selected; selected = NULL;
++        sub->stop = *stop; sub->matched = admitted;
++        if (subscribed(s) && !s->active) arm(s, interval, overhead);
++        else if (!subscribed(s) && s->active) { s->active = 0; if (stop_last("last-subscriber", nc_session_get_id(s->nc))) abort(); }
++        rc = 0;
++    }
++    pthread_mutex_unlock(&lock);
++done:
++    free(selected); ly_set_free(modules, NULL); ly_set_free(matches, NULL);
++    lyd_free_tree(n); lyd_free_tree(defaults);
++    return rc;
++}
++struct nc_server_reply *np_su_watchdog(const struct lyd_node *rpc, struct np_user_sess *us) {
++    struct supervised *s; struct lyd_node *out = NULL;
++    struct timespec wall; char *next = NULL;
++    unsigned interval, overhead;
++    if (watchdog_values(rpc, &interval, &overhead))
++        return np_reply_err_op_failed(NULL, LYD_CTX(rpc), "Missing schema watchdog defaults.");
++    pthread_mutex_lock(&lock);
++    s = find(us->ntf_arg.nc_sess);
++    if (!s || !s->active) { pthread_mutex_unlock(&lock);
++        return np_reply_err_op_failed(NULL, LYD_CTX(rpc), "Subscribe to supervision-notification before resetting its watchdog."); }
++    arm(s, interval, overhead);
++    pthread_mutex_unlock(&lock);
++    wall = np_gettimespec(1); wall.tv_sec += interval;
++    if (ly_time_ts2str(&wall, &next) || lyd_dup_single(rpc, NULL, LYD_DUP_WITH_PARENTS, &out) ||
++            lyd_new_path(out, NULL, "next-update-at", next, LYD_NEW_VAL_OUTPUT, NULL)) {
++        free(next); lyd_free_tree(out);
++        return np_reply_err_op_failed(NULL, LYD_CTX(rpc), "Cannot construct supervision deadline.");
++    }
++    free(next);
++    return np_reply_success(rpc, out);
++}
++struct nc_server_reply *np_su_reset(const struct lyd_node *rpc, struct np_user_sess *us) {
++    struct supervised *s;
++    pthread_mutex_lock(&lock); s = find(us->ntf_arg.nc_sess);
++    if (s) s->reset_pending = 1;
++    pthread_mutex_unlock(&lock);
++    return s ? np_reply_success(rpc, NULL) : np_reply_err_op_failed(NULL, LYD_CTX(rpc), "NETCONF session is unavailable.");
++}
++void np_su_reply_sent(struct nc_session *nc) {
++    struct supervised *s;
++    pthread_mutex_lock(&lock); s = find(nc);
++    if (s && s->reset_pending) { s->reset_pending = 0; if (event("reset", "rpc", nc_session_get_id(nc))) abort(); }
++    pthread_mutex_unlock(&lock);
++}
++void np_su_ch_failed(const char *client) {
++    struct lost_client *p;
++    pthread_mutex_lock(&lock);
++    for (p = lost; p; p = p->next) if (!strcmp(p->name, client)) ++p->attempts;
++    pthread_mutex_unlock(&lock);
++}
++static int retry_completion(void) {
++    sr_session_ctx_t *admin = NULL; sr_val_t *value = NULL, *clients = NULL; size_t client_count = 0, i;
++    struct lost_client *p; char *name = NULL, *path = NULL;
++    unsigned limit = 0; int rc = 0, present, finish = 0;
++    pthread_mutex_lock(&lock);
++    if (lost) name = strdup(lost->name);
++    pthread_mutex_unlock(&lock);
++    if (!name) return 0;
++    if (sr_session_start(np2srv.sr_conn, SR_DS_RUNNING, &admin)) goto error;
++    if (sr_get_item(admin, "/o-ran-operations:operational-info/max-call-home-attempts", 0, &value)) goto error;
++    limit = value->data.uint8_val; sr_free_val(value); value = NULL;
++    rc = sr_get_items(admin, "/ietf-netconf-server:netconf-server/call-home/netconf-client/name", 0, 0, &clients, &client_count);
++    if (rc && rc != SR_ERR_NOT_FOUND) goto error;
++    present = 0;
++    for (i = 0; i < client_count; ++i) if (!strcmp(clients[i].data.string_val, name)) {
++        /* Use the library's canonical escaped path, never interpolate a name. */
++        path = strndup(clients[i].xpath, strlen(clients[i].xpath) - strlen("/name"));
++        if (!path) goto error;
++        present = 1; break;
++    }
++    pthread_mutex_lock(&lock);
++    for (p = lost; p && strcmp(p->name, name); p = p->next) {}
++    if (p && (!present || p->attempts >= limit)) { p->exhausting = 1; finish = 1; }
++    pthread_mutex_unlock(&lock);
++    if (!finish) goto done;
++    /* Exhaustion linearizes before configuration removal. A concurrent new
++     * session for this controller is refused and counted by register(), so a
++     * libnetconf2 configuration callback never joins a CH thread waiting on us.
++     * The application remains the sole projection of desired controllers. */
++    /* call-home is a presence container with min-elements 1. Just as the
++     * initial server projection omits an empty container, remove it when the
++     * final dispatch entry is removed; retain it for remaining controllers. */
++    if (present && (sr_delete_item(admin, client_count == 1 ?
++            "/ietf-netconf-server:netconf-server/call-home" : path, 0) || sr_apply_changes(admin, 2000))) goto error;
++    pthread_mutex_lock(&lock);
++    recovered(name);
++    if (!lost && !active() && !stopping) rc = event("reset", present ? "retry-exhausted" : "controller-removed", 0);
++    else rc = 0;
++    pthread_mutex_unlock(&lock);
++    goto done;
++error:
++    ERR("supervision_event_errors=%u: Call Home exhaustion handling refused.", ++event_errors);
++    rc = -1;
++done:
++    sr_free_val(value); sr_free_values(clients, client_count);
++    if (admin) sr_session_stop(admin);
++    free(path); free(name);
++    return rc;
++}
++int np_su_poll(void) {
++    struct supervised *s; struct lyd_node *n;
++    struct timespec now = np_gettimespec(0), wall = np_gettimespec(1);
++    int rc = 0;
++    pthread_mutex_lock(&lock);
++    for (s = sessions; s; s = s->next) {
++        if (!s->active || nc_session_get_status(s->nc) != NC_STATUS_RUNNING) continue;
++        struct subscription **p = &s->subscriptions, *old;
++        while (*p) {
++            if ((*p)->stop.tv_sec && reached(wall, (*p)->stop)) { old = *p; *p = old->next; free(old->stream); free(old); }
++            else p = &(*p)->next;
++        }
++        if (!subscribed(s)) { s->active = 0; rc |= stop_last("last-subscriber", nc_session_get_id(s->nc)); continue; }
++        if (s->notification_pending && reached(now, s->notification)) {
++            n = notification(s->nc);
++            if (!n || np_ntf_send(s->nc, &wall, &n, 1)) { ERR("Supervision notification refused for session %u.", nc_session_get_id(s->nc)); rc = -1; }
++            s->notification_pending = 0;
++        }
++        if (reached(now, s->guard)) {
++            struct lost_client *p;
++            s->active = 0;
++            if (s->client) {
++                p = calloc(1, sizeof *p);
++                if (!p || !(p->name = strdup(s->client))) abort();
++                p->next = lost; lost = p;
++            }
++            /* The standard native kill-session path uses these same setters. */
++            nc_session_set_status(s->nc, NC_STATUS_INVALID);
++            nc_session_set_term_reason(s->nc, NC_SESSION_TERM_TIMEOUT);
++            rc |= stop_last("supervision-expired", nc_session_get_id(s->nc));
++            if (!s->client && !active() && !stopping) rc |= event("reset", "controller-removed", nc_session_get_id(s->nc));
++        }
++    }
++    pthread_mutex_unlock(&lock);
++    return rc ? rc : retry_completion();
++}
++void np_su_shutdown(void) { pthread_mutex_lock(&lock); stopping = 1; pthread_mutex_unlock(&lock); }
+--- /dev/null
++++ b/src/siderix_supervision.h
+@@ -0,0 +1,15 @@
++/* Siderix's pinned native-session supervision owner; no radio or hardware IO. */
++#ifndef SIDERIX_SUPERVISION_H
++#define SIDERIX_SUPERVISION_H
++#include "common.h"
++int np_su_register(struct nc_session *, const char *);
++void np_su_remove(struct nc_session *);
++int np_su_subscription(struct np_user_sess *, const char *, const char *, const struct timespec *, uint32_t);
++struct nc_server_reply *np_su_reset(const struct lyd_node *, struct np_user_sess *);
++struct nc_server_reply *np_su_watchdog(const struct lyd_node *, struct np_user_sess *);
++int np_su_poll(void);
++void np_su_cancel(uint32_t, uint32_t);
++void np_su_reply_sent(struct nc_session *);
++void np_su_ch_failed(const char *);
++void np_su_shutdown(void);
++#endif

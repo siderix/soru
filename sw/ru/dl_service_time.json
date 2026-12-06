@@ -1,0 +1,39 @@
+{
+  "format": "siderix-nr-dl-service-time-v1",
+  "status": "Downlink service from grid release to first playable sample, in fabric clocks. Preparation is the smallest whole microsecond covering the release scan, transform, publication, playout tick and arm hold.",
+  "release_handoff": {
+    "control_steps": 2,
+    "historical_residual_clocks": 13,
+    "source": "ARITHMETIC upper bound: allow the next grid visit to take Scanned and a later visit to publish the descriptor. In addition retain the historical 421 - 51 x 8 residual as an allowance, measured only at the old 20 MHz cadence. A strict trace from the hardware deadline through store scan to descriptor publication at the new cadence can replace the historical allowance. Keep the arithmetic bound for the preparation assertion.",
+    "outcome_taken_to_descriptor": {
+      "20": {"clocks": 39, "control_interval": 51, "source": "MEASURED: strict Xsim on d24bd1b4a3, Scanned taken at 6512 and descriptor published at 6551"},
+      "40": {"clocks": 25, "control_interval": 24, "source": "MEASURED: strict Xsim on d24bd1b4a3, Scanned taken at 6523 and descriptor published at 6548"}
+    }
+  },
+  "arm_control_steps": {"steps": 10, "source": "READ: bench line oru-dl-service-time-20261122; each arm holds the grid for one store clear per carrier PRB and ten control record steps"},
+  "transform_sequence": {
+    "release_interval_clocks": {
+      "20": {"clocks": 8, "source": "MEASURED: the grid8-ep0 capture delivered one group every 8 clocks"},
+      "40": {"sequence_term": "intake_group_clocks", "source": "The 40 MHz grid uses the five-clock group intake interval. Descriptor to last IQ is measured on the selected physical transform below."},
+      "100": {"clocks": 3, "source": "MEASURED: three successive full 819-group symbols released one group every three clocks. Accepted descriptors and successive first IQ outputs were each 8768 clocks apart."}
+    },
+    "rule": "One downlink transform invocation, as the generator's member rule models it: groups (n_rb x 12 / 4) x max(sample period, intake_group_clocks) + the member row's first_output (feed N plus the wait) + drain N + overhead_clocks. A source change that moves a term must change it here; the rows below re-derive it.",
+    "intake_group_clocks": {"clocks": 5, "source": "MEASURED: compile/e-dli-20/dl_transform achieved_ii 4,251 = 153 x 5 + 2,429 + 1,024 + 33 and compile/e-dls-40/dl_transform achieved_ii 7,914 = 318 x 5 + 4,243 + 2,048 + 33 (d2782d2ab9, experiment compiler e085412b76 + d236f7627e): the intake loop (one group popped, four stores per component into the element store) at 5 clocks per group, one more than its four stores on one port of the store's real half; the radix-4 member at 40 MHz composes to 318 x 5 + 5,267 + 2,048 + 33 = 8,938, the selection line's measured rate miss"},
+    "overhead_clocks": {"clocks": 33, "source": "MEASURED: the same two rows' achieved_ii minus intake, first_output and N"},
+    "first_output": {"source": "READ: profiles/fpga-xczu48dr-radio.toml [[external]] first_output of the pinned member at N beats"}
+  },
+  "carriers": {
+    "20": {
+      "release_to_last_output": {"clocks": 4691, "source": "MEASURED: strict/dl2/grid8-ep0 (the turned dl_transform of d2782d2ab9 on its captured fixture, elements at the grid's 8-clock step after its descriptor; experiment compiler); it pushes the playout descriptor two clocks after its last sample"},
+      "last_output_to_publish": {"clocks": 16, "source": "MEASURED: strict/dl/after-t14-ep0 (tx_radio of 14de85d9d9: 15 with the descriptor released two clocks after the last sample; antenna 1 12) plus the one clock by which the transform's measured push is later"}
+    },
+    "40": {
+      "release_to_last_output": {"clocks": 12004, "source": "MEASURED: c3a9610190 whole-selected 2048-point AMD FFT and both DAC lanes in Xsim. From transform-side descriptor acceptance to the final IQ enqueue the three original symbol phases took 12002, 12003 and 12004 clocks. Descriptor publication followed two clocks later. The grid scan, handoff, sample tick and arm allowance are accounted separately."},
+      "last_output_to_publish": {"clocks": 2, "sample_ticks": 2, "source": "ARITHMETIC: two clocks to playout plus up to two sample ticks"}
+    },
+    "100": {
+      "release_to_last_output": {"clocks": 14931, "source": "MEASURED at 2e3b7a6339 in vendor Xsim. With the 4096-point transform and the three-clock grid release, all 16 mixed-width antenna frames took 14931 clocks from the accepted transform descriptor to the last IQ. The playout descriptor followed two clocks later. The bulk input is the same fixed-capacity grid at each operating width."},
+      "last_output_to_publish": {"clocks": 2, "sample_ticks": 2, "source": "ARITHMETIC: two clocks to playout plus up to two sample ticks"}
+    }
+  }
+}

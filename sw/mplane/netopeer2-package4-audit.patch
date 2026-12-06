@@ -1,0 +1,143 @@
+netopeer2 2.8.7 / sysrepo 5.1.0: audit the file/diagnostic RPCs
+
+Append seven RPC names to the vendor audit schema; preserve all existing enum
+values and unconditional before/after audit helper calls. No normative schema
+changes. test_files_netconf.py requires both validated audit events for each
+RPC; without this patch the advertised RPC names cannot validate in the audit.
+Generic sysrepo forwarding originally has no audit events. Route these three
+modules through the existing audited dispatch, sharing the original forwarding
+implementation. No existing audit call or access check is removed or bypassed.
+
+--- a/modules/netopeer-notifications@2026-01-05.yang
++++ b/modules/netopeer-notifications@2026-01-05.yang
+@@ -207,6 +207,13 @@
+                     description
+                         "o-ran-operations reset RPC";
+                 }
++                enum file-upload { description "O-RAN file/diagnostic RPC"; }
++                enum retrieve-file-list { description "O-RAN file/diagnostic RPC"; }
++                enum file-download { description "O-RAN file/diagnostic RPC"; }
++                enum start-troubleshooting-logs { description "O-RAN file/diagnostic RPC"; }
++                enum stop-troubleshooting-logs { description "O-RAN file/diagnostic RPC"; }
++                enum start-trace-logs { description "O-RAN file/diagnostic RPC"; }
++                enum stop-trace-logs { description "O-RAN file/diagnostic RPC"; }
+             }
+             mandatory true;
+             description
+--- a/src/main.c
++++ b/src/main.c
+@@ -271,6 +271,47 @@
+     ly_temp_log_options(NULL);
+ }
+ 
++static struct nc_server_reply *
++np2srv_rpc_forward_cb(const struct lyd_node *rpc, struct np_user_sess *user_sess)
++{
++    struct nc_server_reply *reply;
++    sr_data_t *output = NULL;
++    int rc;
++
++    /* sysrepo RPC, use the default timeout or slightly higher than the configured one */
++    rc = sr_rpc_send_tree(user_sess->sess, rpc, np2srv.sr_timeout ? np2srv.sr_timeout + 2000 : 0, &output);
++    if (rc) {
++        ERR("Failed to send an RPC (%s).", sr_strerror(rc));
++
++        /* error reply */
++        reply = np_reply_err_sr(user_sess->sess, LYD_NAME(rpc));
++    } else if (output) {
++        struct lyd_node *child = NULL;
++        int has_non_default = 0;
++
++        LY_LIST_FOR(lyd_child(output->tree), child) {
++            if (!(child->flags & LYD_DEFAULT)) {
++                has_non_default = 1;
++                break;
++            }
++        }
++
++        if (has_non_default) {
++            /* data reply */
++            reply = np_reply_success(rpc, output->tree);
++            output->tree = NULL;
++        } else {
++            /* OK reply */
++            reply = np_reply_success(rpc, NULL);
++        }
++    } else {
++        /* OK reply */
++        reply = np_reply_success(rpc, NULL);
++    }
++    sr_release_data(output);
++    return reply;
++}
++
+ /**
+  * @brief Callback for libnetconf2 handling all the RPCs.
+  *
+@@ -283,12 +324,11 @@
+ {
+     struct np_user_sess *user_sess = NULL;
+     struct nc_server_reply *reply = NULL;
+-    sr_data_t *output = NULL, *op_data = NULL;
++    sr_data_t *op_data = NULL;
+     struct nc_server_reply *(*rpc_cb)(const struct lyd_node *rpc, struct np_user_sess *user_sess) = NULL;
+     const struct lyd_node *filter_subtree;
+     const char *ds_str, *filter_xpath, *sub_stream;
+     NC_RPL rpl_type;
+-    int rc;
+ 
+     /* get the user session */
+     if (np_acquire_user_sess(ncs, &user_sess)) {
+@@ -338,6 +378,10 @@
+         if (!strcmp(LYD_NAME(rpc), "supervision-watchdog-reset")) rpc_cb = np_su_watchdog;
+     } else if (!strcmp(lyd_owner_module(rpc)->name, "o-ran-operations")) {
+         if (!strcmp(LYD_NAME(rpc), "reset")) rpc_cb = np_su_reset;
++    } else if (!strcmp(lyd_owner_module(rpc)->name, "o-ran-file-management") ||
++            !strcmp(lyd_owner_module(rpc)->name, "o-ran-troubleshooting") ||
++            !strcmp(lyd_owner_module(rpc)->name, "o-ran-trace")) {
++        rpc_cb = np2srv_rpc_forward_cb;
+     } else if (!strcmp(lyd_owner_module(rpc)->name, "ietf-netconf-nmda")) {
+         /* ietf-netconf-nmda */
+         if (!strcmp(LYD_NAME(rpc), "get-data")) {
+@@ -412,40 +456,10 @@
+                 LYD_NAME(rpc), nc_session_get_id(ncs), nc_session_get_username(ncs), ds_str, filter_subtree,
+                 filter_xpath, sub_stream, np2srv.sr_timeout);
+     } else {
+-        /* sysrepo RPC, use the default timeout or slightly higher than the configured one */
+-        rc = sr_rpc_send_tree(user_sess->sess, rpc, np2srv.sr_timeout ? np2srv.sr_timeout + 2000 : 0, &output);
+-        if (rc) {
+-            ERR("Failed to send an RPC (%s).", sr_strerror(rc));
+-
+-            /* error reply */
+-            reply = np_reply_err_sr(user_sess->sess, LYD_NAME(rpc));
+-        } else if (output) {
+-            struct lyd_node *child = NULL;
+-            int has_non_default = 0;
+-
+-            LY_LIST_FOR(lyd_child(output->tree), child) {
+-                if (!(child->flags & LYD_DEFAULT)) {
+-                    has_non_default = 1;
+-                    break;
+-                }
+-            }
+-
+-            if (has_non_default) {
+-                /* data reply */
+-                reply = np_reply_success(rpc, output->tree);
+-                output->tree = NULL;
+-            } else {
+-                /* OK reply */
+-                reply = np_reply_success(rpc, NULL);
+-            }
+-        } else {
+-            /* OK reply */
+-            reply = np_reply_success(rpc, NULL);
+-        }
++        reply = np2srv_rpc_forward_cb(rpc, user_sess);
+     }
+ 
+ cleanup:
+-    sr_release_data(output);
+     sr_release_data(op_data);
+     np_release_user_sess(user_sess);
+     return reply;

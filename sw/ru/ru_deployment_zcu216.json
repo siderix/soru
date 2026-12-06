@@ -1,0 +1,95 @@
+{
+  "format": "siderix-nr-ru-deployment-v5",
+  "status": "ZCU216 (XCZU49DR-FFVF1760-2-E) 20/40/100 MHz 2T2R O-RU deployment matching ZCU208's XM655 RF ports, SFP0 25GBASE-R (FEC off, autoneg off), ClockMatrix 8A34001 DCO + CLK104 LMK04828/LMX2594, and G.8275.1 L2 two-step PTP client synchronization. Downlink data and preparation leads are shared bounds from the carrier ratings and transport measurements. Physical ZCU216 hardware qualification (Bank 66 VADJ_FMC=1.8V, 8A34001/CLK104 I2C/SPI, XCZU49DR 1966.08 MSPS Zone-4 Quad-ADC calibration/MTS, XM655 J44 DACIO_00/01 T/R switch timing, and SFP0 PTP PCS latency) is pending.",
+  "network_interface": "ofh-ru",
+  "fronthaul_fec": "off",
+  "pending_symbol_capacity": 256,
+  "windows_us": {
+    "t2a_min_cp_dl": 266,
+    "t2a_max_cp_dl": 556,
+    "t2a_min_cp_ul": 252,
+    "t2a_max_cp_ul": 522,
+    "t2a_min_up": 100,
+    "t2a_max_up": 390,
+    "ta3_min": 50,
+    "ta3_max": 450
+  },
+  "endpoints": {
+    "downlink": {
+      "preparation_us": 68
+    },
+    "uplink": {
+      "preparation_us": 60
+    },
+    "prach": {
+      "preparation_us": 60
+    }
+  },
+  "mplane": {
+    "ssh_port": 830,
+    "call_home": [],
+    "default_account": {
+      "name": "oranuser",
+      "password_hash": "$6$siderixoru$wWqfqPe7p4WWyXMDv5NlrK6GSE2veMofRjRUMP/qZl9gBw4RwjCc0.fmj3Rnzz/yAIr2cPO6IYb3YYuTXwKY6/"
+    },
+    "retry_interval": 5,
+    "max_call_home_attempts": 3
+  },
+  "port_mac": "02:00:00:00:00:01",
+  "datapath": "hardware",
+  "fronthaul": {
+    "du_interface": "eth1",
+    "du_mac": "02:00:00:00:00:02",
+    "vlan": 5,
+    "mtu": 1500,
+    "dl_ports": [
+      0,
+      1
+    ],
+    "ul_ports": [
+      0,
+      1
+    ],
+    "prach_ports": [
+      4,
+      5
+    ],
+    "static_compr_hdr": false,
+    "iq_scaling": 5.5,
+    "transport_ns": {
+      "status": "unmeasured",
+      "t12_min": 0,
+      "t12_max": 20000,
+      "t34_min": 0,
+      "t34_max": 20000
+    },
+    "du_adapter": "Intel E810 (SKU unverified)",
+    "du_driver": "ice",
+    "du_port_count": 1,
+    "line_rate_mbps": 25000,
+    "autoneg": false
+  },
+  "e2e": {
+    "open5gs_version": "2.7.7",
+    "mcc": "001",
+    "mnc": "01",
+    "tac": 7,
+    "sst": 1,
+    "sd": null,
+    "dnn": "internet",
+    "gnb_addr": "127.0.0.1",
+    "amf_addr": "127.0.0.5",
+    "upf_addr": "127.0.0.7",
+    "nrf_uri": "http://127.0.0.10:7777",
+    "ue_subnet": "10.45.0.0/16",
+    "ue_gateway": "10.45.0.1",
+    "dns": "8.8.8.8",
+    "subscriber": {
+      "imsi": "001010000000001",
+      "k": null,
+      "opc": null,
+      "amf": "8000"
+    }
+  },
+  "board": "zcu216"
+}

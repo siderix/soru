@@ -1,0 +1,643 @@
+diff --git a/include/ocudu/ofh/serdes/ofh_uplane_message_builder.h b/include/ocudu/ofh/serdes/ofh_uplane_message_builder.h
+index 068bfc6..bcf6b82 100644
+--- a/include/ocudu/ofh/serdes/ofh_uplane_message_builder.h
++++ b/include/ocudu/ofh/serdes/ofh_uplane_message_builder.h
+@@ -23,6 +23,10 @@ public:
+   /// Returns the Open Fronthaul User-Plane header size in bytes.
+   virtual units::bytes get_header_size(const ru_compression_params& params) const = 0;
+ 
++  /// Writes message headers and returns the exact compressed-IQ span to fill in buffer.
++  /// The returned span includes each PRB's compression parameter, when present.
++  virtual span<uint8_t> prepare_message(span<uint8_t> buffer, const uplane_message_params& params) = 0;
++
+   /// \brief Builds a User Plane message given the \c config parameters, places result in \c buffer.
+   ///
+   /// \param[out] buffer Buffer where the message will be built.
+diff --git a/include/ocudu/ofh/serdes/ofh_uplane_message_decoder.h b/include/ocudu/ofh/serdes/ofh_uplane_message_decoder.h
+index 65e8c93..08e2f03 100644
+--- a/include/ocudu/ofh/serdes/ofh_uplane_message_decoder.h
++++ b/include/ocudu/ofh/serdes/ofh_uplane_message_decoder.h
+@@ -35,6 +35,12 @@ class uplane_message_decoder
+ public:
+   virtual ~uplane_message_decoder() = default;
+ 
++  /// Parses headers and borrows compressed IQ without converting samples.
++  /// Returns false on malformed input or a direction different from expected_direction.
++  virtual bool decode_sections(uplane_message_view& results,
++                               span<const uint8_t> message,
++                               data_direction expected_direction) = 0;
++
+   /// Decodes the given message into results and returns true on success, false otherwise.
+   ///
+   /// \param[out] results Results of decoding the message. On error, results value is undefined.
+diff --git a/include/ocudu/ofh/serdes/ofh_uplane_message_decoder_properties.h b/include/ocudu/ofh/serdes/ofh_uplane_message_decoder_properties.h
+index b0bc33e..f19dee1 100644
+--- a/include/ocudu/ofh/serdes/ofh_uplane_message_decoder_properties.h
++++ b/include/ocudu/ofh/serdes/ofh_uplane_message_decoder_properties.h
+@@ -16,7 +16,7 @@ namespace ofh {
+ constexpr unsigned MAX_NOF_SUPPORTED_SECTIONS = 1U;
+ 
+ /// Open Fronthaul User-Plane section parameters.
+-struct uplane_section_params {
++struct uplane_section_fields {
+   /// Section identifier.
+   unsigned section_id;
+   /// Resource block indicator.
+@@ -35,6 +35,15 @@ struct uplane_section_params {
+   /// User data compression parameter.
+   /// \note For simplicity, all the PRBs use the same compression parameters.
+   std::optional<unsigned> ud_comp_param;
++};
++
++/// Decoded section with compressed IQ borrowed from the input message.
++struct uplane_section_view : uplane_section_fields {
++  span<const uint8_t> compressed_iq;
++};
++
++/// Decoded section with BF16 IQ samples.
++struct uplane_section_params : uplane_section_fields {
+   /// IQ samples for the number of PRBs indicated by \c nof_prbs.
+   static_vector<cbf16_t, MAX_NOF_SUBCARRIERS> iq_samples;
+ };
+@@ -50,5 +59,11 @@ struct uplane_message_decoder_results {
+   static_vector<uplane_section_params, RESULTS_MAX_NOF_SUPPORTED_SECTIONS> sections;
+ };
+ 
++/// Parsed message whose compressed IQ spans remain valid while the input buffer does.
++struct uplane_message_view {
++  uplane_message_params params;
++  static_vector<uplane_section_view, uplane_message_decoder_results::RESULTS_MAX_NOF_SUPPORTED_SECTIONS> sections;
++};
++
+ } // namespace ofh
+ } // namespace ocudu
+diff --git a/include/ocudu/ofh/serdes/ofh_uplane_message_properties.h b/include/ocudu/ofh/serdes/ofh_uplane_message_properties.h
+index cf4ac93..7fb2eaf 100644
+--- a/include/ocudu/ofh/serdes/ofh_uplane_message_properties.h
++++ b/include/ocudu/ofh/serdes/ofh_uplane_message_properties.h
+@@ -28,6 +28,8 @@ struct uplane_message_params {
+   section_type sect_type;
+   /// IQ data compression parameters.
+   ru_compression_params compression_params;
++  /// Identifier coupling this section to its C-plane description.
++  unsigned section_id = 0;
+ };
+ 
+ } // namespace ofh
+diff --git a/lib/ofh/serdes/ofh_uplane_message_builder_impl.cpp b/lib/ofh/serdes/ofh_uplane_message_builder_impl.cpp
+index 75c3111..9db5d06 100644
+--- a/lib/ofh/serdes/ofh_uplane_message_builder_impl.cpp
++++ b/lib/ofh/serdes/ofh_uplane_message_builder_impl.cpp
+@@ -12,14 +12,14 @@ using namespace ocudu;
+ using namespace ofh;
+ 
+ /// Encodes data direction, payload version and filter index.
+-static uint8_t encode_data_direction()
++static uint8_t encode_data_direction(const uplane_message_params& params)
+ {
+   uint8_t octet = 0;
+-  // Data direction (DL); offset: 7, 1 bit long.
+-  octet |= uint8_t(to_underlying(data_direction::downlink)) << 7u;
++  // Data direction; offset: 7, 1 bit long.
++  octet |= uint8_t(to_underlying(params.direction)) << 7u;
+   // Payload version; offset: 4, 3 bits long.
+   octet |= uint8_t(OFH_PAYLOAD_VERSION) << 4u;
+-  // Filter index is fixed to 0, skip it.
++  octet |= uint8_t(to_underlying(params.filter_index));
+ 
+   return octet;
+ }
+@@ -49,7 +49,7 @@ static uint8_t encode_slot_lsb_and_symbol(const uplane_message_params& params)
+ /// Encodes and returns the 4 LSB bits section id, the rb bit, number of symbols and the 2 MSB bits of start PRB.
+ static uint8_t encode_sect_id_rb_symbols(const uplane_message_params& params)
+ {
+-  uint8_t octet = 0;
++  uint8_t octet = uint8_t(params.section_id & 0xf) << 4u;
+   octet |= uint8_t(rb_id_type::every_rb_used) << 3u;
+   octet |= uint8_t(symbol_incr_type::current_symbol_number) << 2u;
+   octet |= uint8_t(params.start_prb >> 8u) & 0x3;
+@@ -61,7 +61,7 @@ static uint8_t encode_sect_id_rb_symbols(const uplane_message_params& params)
+ static void build_radio_app_header(network_order_binary_serializer& serializer, const uplane_message_params& params)
+ {
+   // Data direction + payload version + filter index (1 Byte).
+-  serializer.write(encode_data_direction());
++  serializer.write(encode_data_direction(params));
+ 
+   // Write FrameId (1 Byte) - a counter for 10 ms frames (wrapping period 2.56 seconds), range [0, 256].
+   serializer.write(uint8_t(params.slot.sfn()));
+@@ -76,8 +76,8 @@ static void build_radio_app_header(network_order_binary_serializer& serializer,
+ /// Writes section1 header to the output buffer.
+ static void build_section1_header(network_order_binary_serializer& serializer, const uplane_message_params& params)
+ {
+-  // Section ID is fixed to 0.
+-  serializer.write(uint8_t(0));
++  ocudu_assert(params.section_id <= 0xfff, "Section identifier exceeds 12 bits");
++  serializer.write(uint8_t(params.section_id >> 4u));
+ 
+   // Write rb, symInc and 2 MSB bits of start PRB.
+   serializer.write(encode_sect_id_rb_symbols(params));
+@@ -89,10 +89,9 @@ static void build_section1_header(network_order_binary_serializer& serializer, c
+   serializer.write(uint8_t((params.nof_prb > std::numeric_limits<uint8_t>::max()) ? 0 : params.nof_prb));
+ }
+ 
+-void uplane_message_builder_impl::serialize_iq_data(network_order_binary_serializer& serializer,
+-                                                    span<const cbf16_t>              iq_data,
+-                                                    unsigned                         nof_prbs,
+-                                                    const ru_compression_params&     compr_params)
++span<uint8_t> uplane_message_builder_impl::prepare_iq_data(network_order_binary_serializer& serializer,
++                                                         unsigned nof_prbs,
++                                                         const ru_compression_params& compr_params)
+ {
+   if (OCUDU_UNLIKELY(logger.debug.enabled())) {
+     logger.debug("Packing '{}' PRBs inside a User-Plane message using compression type '{}' and bitwidth '{}'",
+@@ -118,25 +117,33 @@ void uplane_message_builder_impl::serialize_iq_data(network_order_binary_seriali
+   units::bytes prb_size           = get_compressed_prb_size(compr_params);
+   units::bytes bytes_to_serialize = prb_size * nof_prbs;
+ 
+-  span<uint8_t> compr_prb_view = serializer.get_view_and_advance(bytes_to_serialize.value());
+-  compressor.compress(compr_prb_view, iq_data, compr_params);
++  return serializer.get_view_and_advance(bytes_to_serialize.value());
++}
++
++span<uint8_t> uplane_message_builder_impl::prepare_message(span<uint8_t> buffer,
++                                                          const uplane_message_params& params)
++{
++  ocudu_assert(params.sect_type == section_type::type_1, "Unsupported section type");
++  ocudu_assert(buffer.size() >=
++                    (get_header_size(params.compression_params) +
++                     get_compressed_prb_size(params.compression_params) * params.nof_prb).value(),
++                "Output buffer does not contain enough space for the User-Plane message");
++  network_order_binary_serializer serializer(buffer.data());
++  build_radio_app_header(serializer, params);
++  build_section1_header(serializer, params);
++  return prepare_iq_data(serializer, params.nof_prb, params.compression_params);
+ }
+ 
+ unsigned uplane_message_builder_impl::build_message(span<uint8_t>                buffer,
+                                                     span<const cbf16_t>          iq_data,
+                                                     const uplane_message_params& params)
+ {
+-  ocudu_assert(params.sect_type == section_type::type_1, "Unsupported section type");
+   ocudu_assert(iq_data.size() == params.nof_prb * NOF_SUBCARRIERS_PER_RB,
+                "The number of PRBs derived from the IQ samples is '{}' and requested number of PRBs to pack is '{}'",
+                iq_data.size() / NOF_SUBCARRIERS_PER_RB,
+                params.nof_prb);
+ 
+-  network_order_binary_serializer serializer(buffer.data());
+-
+-  build_radio_app_header(serializer, params);
+-  build_section1_header(serializer, params);
+-  serialize_iq_data(serializer, iq_data, params.nof_prb, params.compression_params);
+-
+-  return serializer.get_offset();
++  auto compressed_iq = prepare_message(buffer, params);
++  compressor.compress(compressed_iq, iq_data, params.compression_params);
++  return compressed_iq.data() + compressed_iq.size() - buffer.data();
+ }
+diff --git a/lib/ofh/serdes/ofh_uplane_message_builder_impl.h b/lib/ofh/serdes/ofh_uplane_message_builder_impl.h
+index 1173d56..2254d6e 100644
+--- a/lib/ofh/serdes/ofh_uplane_message_builder_impl.h
++++ b/lib/ofh/serdes/ofh_uplane_message_builder_impl.h
+@@ -21,16 +21,17 @@ public:
+   {
+   }
+ 
++  // See interface for documentation.
++  span<uint8_t> prepare_message(span<uint8_t> buffer, const uplane_message_params& params) override;
++
+   // See interface for documentation.
+   unsigned
+   build_message(span<uint8_t> buffer, span<const cbf16_t> iq_data, const uplane_message_params& params) override;
+ 
+ private:
+-  /// Serializes IQ data from a resource grid.
+-  void serialize_iq_data(network_order_binary_serializer& serializer,
+-                         span<const cbf16_t>              iq_data,
+-                         unsigned                         nof_prbs,
+-                         const ru_compression_params&     params);
++  /// Serializes compression fields and reserves the compressed IQ span.
++  span<uint8_t> prepare_iq_data(network_order_binary_serializer& serializer,
++                               unsigned nof_prbs, const ru_compression_params& params);
+ 
+   /// Serializes compression header. Implementation depends on whether static or non-static IQ format is configured.
+   virtual void serialize_compression_header(network_order_binary_serializer& serializer,
+diff --git a/lib/ofh/serdes/ofh_uplane_message_decoder_dynamic_compression_impl.cpp b/lib/ofh/serdes/ofh_uplane_message_decoder_dynamic_compression_impl.cpp
+index fe29933..834f4d5 100644
+--- a/lib/ofh/serdes/ofh_uplane_message_decoder_dynamic_compression_impl.cpp
++++ b/lib/ofh/serdes/ofh_uplane_message_decoder_dynamic_compression_impl.cpp
+@@ -9,7 +9,7 @@ using namespace ofh;
+ 
+ uplane_message_decoder_impl::decoded_section_status
+ uplane_message_decoder_dynamic_compression_impl::decode_compression_header(
+-    decoder_uplane_section_params&     results,
++    uplane_section_fields&     results,
+     network_order_binary_deserializer& deserializer)
+ {
+   if (OCUDU_UNLIKELY(deserializer.remaining_bytes() < 2 * sizeof(uint8_t))) {
+diff --git a/lib/ofh/serdes/ofh_uplane_message_decoder_dynamic_compression_impl.h b/lib/ofh/serdes/ofh_uplane_message_decoder_dynamic_compression_impl.h
+index ea3ee0e..8f26b84 100644
+--- a/lib/ofh/serdes/ofh_uplane_message_decoder_dynamic_compression_impl.h
++++ b/lib/ofh/serdes/ofh_uplane_message_decoder_dynamic_compression_impl.h
+@@ -28,7 +28,7 @@ public:
+ 
+ private:
+   // See parent for documentation.
+-  decoded_section_status decode_compression_header(decoder_uplane_section_params&     results,
++  decoded_section_status decode_compression_header(uplane_section_fields&     results,
+                                                    network_order_binary_deserializer& deserializer) override;
+ };
+ 
+diff --git a/lib/ofh/serdes/ofh_uplane_message_decoder_impl.cpp b/lib/ofh/serdes/ofh_uplane_message_decoder_impl.cpp
+index 39a25d5..2099e8d 100644
+--- a/lib/ofh/serdes/ofh_uplane_message_decoder_impl.cpp
++++ b/lib/ofh/serdes/ofh_uplane_message_decoder_impl.cpp
+@@ -20,30 +20,46 @@ static constexpr unsigned SECTION_ID_HEADER_NO_COMPRESSION_SIZE = 4U;
+ 
+ bool uplane_message_decoder_impl::decode(uplane_message_decoder_results& results, span<const uint8_t> message)
+ {
+-  network_order_binary_deserializer deserializer(message);
+-
+-  // Decode the header.
+-  if (!decode_header(results.params, deserializer)) {
++  uplane_message_view view;
++  if (!decode_sections(view, message, data_direction::uplink)) {
+     return false;
+   }
+-
+-  // Decode the sections from the message.
+-  if (!decode_all_sections(results, deserializer)) {
+-    return false;
++  results.params = view.params;
++  results.sections.clear();
++  for (const auto& input : view.sections) {
++    auto& output = results.sections.emplace_back();
++    static_cast<uplane_section_fields&>(output) = input;
++    output.iq_samples.resize(input.nof_prbs * NOF_SUBCARRIERS_PER_RB);
++    if (OCUDU_UNLIKELY(!decompressor->decompress(output.iq_samples, input.compressed_iq, input.ud_comp_hdr))) {
++      logger.info("Sector#{}: detected malformed Open Fronthaul IQ data of compression type '{}'",
++                  sector_id, to_string(input.ud_comp_hdr.type));
++      return false;
++    }
+   }
+-
+   return true;
+ }
+ 
++bool uplane_message_decoder_impl::decode_sections(uplane_message_view& results,
++                                                 span<const uint8_t> message,
++                                                 data_direction expected_direction)
++{
++  network_order_binary_deserializer deserializer(message);
++  results.sections.clear();
++  results.params = {};
++  return decode_header(results.params, deserializer, expected_direction) && decode_all_sections(results, deserializer);
++}
++
+ /// Checks the Open Fronthaul User-Plane header and returns true on success, otherwise false.
+ static bool is_header_valid(const uplane_message_params& params,
+                             ocudulog::basic_logger&      logger,
+                             unsigned                     sector_id,
+                             unsigned                     nof_symbols,
+-                            unsigned                     version)
++                            unsigned                     version,
++                            data_direction               expected_direction)
+ {
+-  if (OCUDU_UNLIKELY(params.direction != data_direction::uplink)) {
+-    logger.info("Sector#{}: dropped received Open Fronthaul message as it is not an uplink message", sector_id);
++  if (OCUDU_UNLIKELY(params.direction != expected_direction)) {
++    logger.info("Sector#{}: dropped received Open Fronthaul message as its direction does not match '{}'",
++                sector_id, to_underlying(expected_direction));
+ 
+     return false;
+   }
+@@ -79,8 +95,9 @@ static bool is_header_valid(const uplane_message_params& params,
+   return true;
+ }
+ 
+-bool uplane_message_decoder_impl::decode_header(uplane_message_params&             params,
+-                                                network_order_binary_deserializer& deserializer)
++bool uplane_message_decoder_impl::decode_header(uplane_message_params& params,
++                                               network_order_binary_deserializer& deserializer,
++                                               data_direction expected_direction)
+ {
+   if (OCUDU_UNLIKELY(deserializer.remaining_bytes() < NOF_BYTES_UP_HEADER)) {
+     logger.info("Sector#{}: dropped received Open Fronthaul message as its size is '{}' bytes and it is smaller than "
+@@ -128,10 +145,10 @@ bool uplane_message_decoder_impl::decode_header(uplane_message_params&
+ 
+   params.slot = slot_point(to_numerology_value(scs), frame, subframe, slot_id);
+ 
+-  return is_header_valid(params, logger, sector_id, nof_symbols, version);
++  return is_header_valid(params, logger, sector_id, nof_symbols, version, expected_direction);
+ }
+ 
+-bool uplane_message_decoder_impl::decode_all_sections(uplane_message_decoder_results&    results,
++bool uplane_message_decoder_impl::decode_all_sections(uplane_message_view&    results,
+                                                       network_order_binary_deserializer& deserializer)
+ {
+   // Decode sections while the message has bytes remaining.
+@@ -178,103 +195,44 @@ bool uplane_message_decoder_impl::decode_all_sections(uplane_message_decoder_res
+   return is_result_valid;
+ }
+ 
+-/// Fills the given User-Plane section parameters using the given decoded User-Plane section parameters.
+-static void fill_results_from_decoder_section(uplane_section_params&               results,
+-                                              const decoder_uplane_section_params& decoded_results)
+-{
+-  results.section_id                = decoded_results.section_id;
+-  results.is_every_rb_used          = decoded_results.is_every_rb_used;
+-  results.use_current_symbol_number = decoded_results.use_current_symbol_number;
+-  results.start_prb                 = decoded_results.start_prb;
+-  results.nof_prbs                  = decoded_results.nof_prbs;
+-  results.ud_comp_hdr               = decoded_results.ud_comp_hdr;
+-  results.ud_comp_len               = decoded_results.ud_comp_len;
+-  results.ud_comp_param             = decoded_results.ud_comp_param;
+-}
+-
+-/// \brief Returns true when the given deserializer contains enough bytes to decode the IQ samples defined by PRB IQ
+-/// data size, otherwise false.
+-///
+-/// \param[out] nof_prb Number of PRBs.
+-/// \param[in] deserializer Deserializer.
+-/// \param[in] compression_params Compression parameters.
+-/// \param[in] logger Logger.
+-/// \return True on success, false otherwise.
+-static bool check_iq_data_size(unsigned                           nof_prb,
+-                               network_order_binary_deserializer& deserializer,
+-                               const ru_compression_params&       compression_params,
+-                               ocudulog::basic_logger&            logger,
+-                               unsigned                           sector_id)
+-{
+-  units::bytes prb_iq_data_size(
+-      units::bits(NOF_SUBCARRIERS_PER_RB * 2 * compression_params.data_width).round_up_to_bytes().value());
+-
+-  // Add one byte when the udCompParam is present.
+-  if (is_compression_param_present(compression_params.type)) {
+-    prb_iq_data_size = prb_iq_data_size + units::bytes(1);
+-  }
+-
+-  if (OCUDU_UNLIKELY(deserializer.remaining_bytes() < prb_iq_data_size.value() * nof_prb)) {
+-    logger.info("Sector#{}: received Open Fronthaul message size is '{}' bytes and it is smaller than the expected IQ "
+-                "samples size of '{}'",
+-                sector_id,
+-                deserializer.remaining_bytes(),
+-                prb_iq_data_size.value() * nof_prb);
+-
+-    return false;
+-  }
+-
+-  return true;
+-}
+-
+ uplane_message_decoder_impl::decoded_section_status
+-uplane_message_decoder_impl::decode_section(uplane_message_decoder_results&    results,
++uplane_message_decoder_impl::decode_section(uplane_message_view&    results,
+                                             network_order_binary_deserializer& deserializer)
+ {
+   // Add a section to the results.
+-  decoder_uplane_section_params decoder_ofh_up_section;
++  uplane_section_view section;
+ 
+-  decoded_section_status status = decode_section_header(decoder_ofh_up_section, deserializer);
++  decoded_section_status status = decode_section_header(section, deserializer);
+ 
+   if (status != decoded_section_status::ok) {
+     return status;
+   }
+ 
+-  status = decode_compression_header(decoder_ofh_up_section, deserializer);
++  status = decode_compression_header(section, deserializer);
+   if (status != decoded_section_status::ok) {
+     return status;
+   }
+ 
+-  status = decode_compression_length(decoder_ofh_up_section, deserializer, decoder_ofh_up_section.ud_comp_hdr);
++  status = decode_compression_length(section, deserializer, section.ud_comp_hdr);
+   if (status != decoded_section_status::ok) {
+     return status;
+   }
+ 
+-  // Check the message contains the required IQ data.
+-  if (!check_iq_data_size(
+-          decoder_ofh_up_section.nof_prbs, deserializer, decoder_ofh_up_section.ud_comp_hdr, logger, sector_id)) {
++  // Borrow exactly the compressed IQ bytes validated by the section metadata.
++  unsigned iq_size = (get_compressed_prb_size(section.ud_comp_hdr) * section.nof_prbs).value();
++  if (OCUDU_UNLIKELY(deserializer.remaining_bytes() < iq_size)) {
++    logger.info("Sector#{}: received Open Fronthaul message size is '{}' bytes and is smaller than the expected IQ "
++                "samples size of '{}'", sector_id, deserializer.remaining_bytes(), iq_size);
+     return decoded_section_status::incomplete;
+   }
+-
+-  // Add new section.
+-  auto& section = results.sections.emplace_back();
+-  fill_results_from_decoder_section(section, decoder_ofh_up_section);
+-
+-  // Consider IQ data that cannot be decompressed as a malformed message.
+-  if (OCUDU_UNLIKELY(!decode_iq_data(section, deserializer, section.ud_comp_hdr))) {
+-    logger.info("Sector#{}: detected malformed Open Fronthaul message as the IQ data of compression type '{}' could "
+-                "not be decompressed",
+-                sector_id,
+-                to_string(section.ud_comp_hdr.type));
+-
+-    return decoded_section_status::malformed;
+-  }
++  section.compressed_iq = deserializer.get_view_and_advance(iq_size);
++  results.sections.push_back(section);
+ 
+   return decoded_section_status::ok;
+ }
+ 
+ uplane_message_decoder_impl::decoded_section_status
+-uplane_message_decoder_impl::decode_section_header(decoder_uplane_section_params&     results,
++uplane_message_decoder_impl::decode_section_header(uplane_section_fields&     results,
+                                                    network_order_binary_deserializer& deserializer)
+ {
+   if (OCUDU_UNLIKELY(deserializer.remaining_bytes() < SECTION_ID_HEADER_NO_COMPRESSION_SIZE)) {
+@@ -310,7 +268,7 @@ uplane_message_decoder_impl::decode_section_header(decoder_uplane_section_params
+ }
+ 
+ uplane_message_decoder_impl::decoded_section_status
+-uplane_message_decoder_impl::decode_compression_length(decoder_uplane_section_params&     results,
++uplane_message_decoder_impl::decode_compression_length(uplane_section_fields&     results,
+                                                        network_order_binary_deserializer& deserializer,
+                                                        const ru_compression_params&       compression_params)
+ {
+@@ -339,25 +297,6 @@ uplane_message_decoder_impl::decode_compression_length(decoder_uplane_section_pa
+   return decoded_section_status::ok;
+ }
+ 
+-bool uplane_message_decoder_impl::decode_iq_data(uplane_section_params&             results,
+-                                                 network_order_binary_deserializer& deserializer,
+-                                                 const ru_compression_params&       compression_params)
+-{
+-  units::bits prb_iq_data_size_bits(NOF_SUBCARRIERS_PER_RB * 2 * compression_params.data_width);
+-
+-  // udCompParam field is not present when compression type is none or modulation.
+-  if (is_compression_param_present(compression_params.type)) {
+-    prb_iq_data_size_bits += units::bits(8);
+-  }
+-  span<const uint8_t> compressed_data =
+-      deserializer.get_view_and_advance(results.nof_prbs * prb_iq_data_size_bits.round_up_to_bytes().value());
+-
+-  // Decompress the samples.
+-  results.iq_samples.resize(results.nof_prbs * NOF_SUBCARRIERS_PER_RB);
+-
+-  return decompressor->decompress(results.iq_samples, compressed_data, compression_params);
+-}
+-
+ std::optional<filter_index_type> ocudu::ofh::uplane_peeker::peek_filter_index(span<const uint8_t> message)
+ {
+   if (OCUDU_UNLIKELY(message.empty())) {
+diff --git a/lib/ofh/serdes/ofh_uplane_message_decoder_impl.h b/lib/ofh/serdes/ofh_uplane_message_decoder_impl.h
+index 3d22f41..5702cc8 100644
+--- a/lib/ofh/serdes/ofh_uplane_message_decoder_impl.h
++++ b/lib/ofh/serdes/ofh_uplane_message_decoder_impl.h
+@@ -13,28 +13,6 @@ namespace ofh {
+ class iq_decompressor;
+ class network_order_binary_deserializer;
+ 
+-/// Open Fronthaul User-Plane section parameter for this decoder implementation.
+-struct decoder_uplane_section_params {
+-  /// Section identifier.
+-  unsigned section_id;
+-  /// Resource block indicator.
+-  bool is_every_rb_used;
+-  /// Symbol number increment command.
+-  bool use_current_symbol_number;
+-  /// Start PRB.
+-  unsigned start_prb;
+-  /// Number of PRBs (though a value of 0 signals more than 255 PRBs in the OFH specification, this field always
+-  /// contains the real amount of PRBs).
+-  unsigned nof_prbs;
+-  /// User data compression header.
+-  ru_compression_params ud_comp_hdr;
+-  /// User data compression length.
+-  std::optional<unsigned> ud_comp_len;
+-  /// User data compression parameter.
+-  /// \note For simplicity, all the PRBs use the same compression parameters.
+-  std::optional<unsigned> ud_comp_param;
+-};
+-
+ /// Open Fronthaul User-Plane message decoder implementation.
+ class uplane_message_decoder_impl : public uplane_message_decoder
+ {
+@@ -61,34 +39,32 @@ public:
+ 
+   // See interface for documentation.
+   bool decode(uplane_message_decoder_results& results, span<const uint8_t> message) override;
++  bool decode_sections(uplane_message_view& results, span<const uint8_t> message,
++                       data_direction expected_direction) override;
+ 
+ private:
+   /// Decodes the User-Plane message header and returns true on success, otherwise false.
+-  bool decode_header(uplane_message_params& params, network_order_binary_deserializer& deserializer);
++  bool decode_header(uplane_message_params& params, network_order_binary_deserializer& deserializer,
++                     data_direction expected_direction);
+ 
+   /// Decodes all sections and returns true on success, otherwise false.
+-  bool decode_all_sections(uplane_message_decoder_results& results, network_order_binary_deserializer& deserializer);
++  bool decode_all_sections(uplane_message_view& results, network_order_binary_deserializer& deserializer);
+ 
+   /// Decodes a single section and returns the decoded section status.
+-  decoded_section_status decode_section(uplane_message_decoder_results&    results,
++  decoded_section_status decode_section(uplane_message_view&    results,
+                                         network_order_binary_deserializer& deserializer);
+ 
+   /// Decodes the section header and returns the decoded section status.
+-  decoded_section_status decode_section_header(decoder_uplane_section_params&     results,
++  decoded_section_status decode_section_header(uplane_section_fields&     results,
+                                                network_order_binary_deserializer& deserializer);
+ 
+   /// Decodes the compression length field and returns the decoded section status.
+-  decoded_section_status decode_compression_length(decoder_uplane_section_params&     results,
++  decoded_section_status decode_compression_length(uplane_section_fields&     results,
+                                                    network_order_binary_deserializer& deserializer,
+                                                    const ru_compression_params&       compression_params);
+ 
+-  /// Decodes the IQ data from the given deserializer and returns true on success.
+-  bool decode_iq_data(uplane_section_params&             results,
+-                      network_order_binary_deserializer& deserializer,
+-                      const ru_compression_params&       compression_params);
+-
+   /// Decodes the compression header and returns the decoded section status.
+-  virtual decoded_section_status decode_compression_header(decoder_uplane_section_params&     results,
++  virtual decoded_section_status decode_compression_header(uplane_section_fields&     results,
+                                                            network_order_binary_deserializer& deserializer) = 0;
+ 
+ protected:
+diff --git a/lib/ofh/serdes/ofh_uplane_message_decoder_static_compression_impl.cpp b/lib/ofh/serdes/ofh_uplane_message_decoder_static_compression_impl.cpp
+index 09a583b..2911b42 100644
+--- a/lib/ofh/serdes/ofh_uplane_message_decoder_static_compression_impl.cpp
++++ b/lib/ofh/serdes/ofh_uplane_message_decoder_static_compression_impl.cpp
+@@ -9,7 +9,7 @@ using namespace ofh;
+ 
+ uplane_message_decoder_impl::decoded_section_status
+ uplane_message_decoder_static_compression_impl::decode_compression_header(
+-    decoder_uplane_section_params&     results,
++    uplane_section_fields&     results,
+     network_order_binary_deserializer& deserializer)
+ {
+   // Copy the compression header to the results.
+diff --git a/lib/ofh/serdes/ofh_uplane_message_decoder_static_compression_impl.h b/lib/ofh/serdes/ofh_uplane_message_decoder_static_compression_impl.h
+index 69df4cb..89c1558 100644
+--- a/lib/ofh/serdes/ofh_uplane_message_decoder_static_compression_impl.h
++++ b/lib/ofh/serdes/ofh_uplane_message_decoder_static_compression_impl.h
+@@ -25,7 +25,7 @@ public:
+ 
+ private:
+   // See parent for documentation.
+-  decoded_section_status decode_compression_header(decoder_uplane_section_params&     results,
++  decoded_section_status decode_compression_header(uplane_section_fields&     results,
+                                                    network_order_binary_deserializer& deserializer) override;
+ 
+ private:
+diff --git a/tests/unittests/ofh/receiver/ofh_data_flow_uplane_uplink_data_impl_test.cpp b/tests/unittests/ofh/receiver/ofh_data_flow_uplane_uplink_data_impl_test.cpp
+index 09021d8..e3611b6 100644
+--- a/tests/unittests/ofh/receiver/ofh_data_flow_uplane_uplink_data_impl_test.cpp
++++ b/tests/unittests/ofh/receiver/ofh_data_flow_uplane_uplink_data_impl_test.cpp
+@@ -18,6 +18,12 @@ class uplane_message_decoder_spy : public uplane_message_decoder
+   uplane_message_decoder_results spy_results;
+ 
+ public:
++  bool decode_sections(uplane_message_view&, span<const uint8_t>, data_direction) override
++  {
++    ADD_FAILURE() << "Unexpected raw section decode in BF16 receiver test";
++    return false;
++  }
++
+   bool decode(uplane_message_decoder_results& results, span<const uint8_t> message) override
+   {
+     results = spy_results;
+diff --git a/tests/unittests/ofh/receiver/ofh_data_flow_uplane_uplink_prach_impl_test.cpp b/tests/unittests/ofh/receiver/ofh_data_flow_uplane_uplink_prach_impl_test.cpp
+index 11d4dd5..9c57e9a 100644
+--- a/tests/unittests/ofh/receiver/ofh_data_flow_uplane_uplink_prach_impl_test.cpp
++++ b/tests/unittests/ofh/receiver/ofh_data_flow_uplane_uplink_prach_impl_test.cpp
+@@ -21,6 +21,12 @@ class uplane_message_decoder_spy : public uplane_message_decoder
+   uplane_message_decoder_results spy_results;
+ 
+ public:
++  bool decode_sections(uplane_message_view&, span<const uint8_t>, data_direction) override
++  {
++    ADD_FAILURE() << "Unexpected raw section decode in BF16 receiver test";
++    return false;
++  }
++
+   bool decode(uplane_message_decoder_results& results, span<const uint8_t> message) override
+   {
+     results = spy_results;
+diff --git a/tests/unittests/ofh/transmitter/ofh_data_flow_uplane_downlink_data_impl_test.cpp b/tests/unittests/ofh/transmitter/ofh_data_flow_uplane_downlink_data_impl_test.cpp
+index 845b19e..950ec47 100644
+--- a/tests/unittests/ofh/transmitter/ofh_data_flow_uplane_downlink_data_impl_test.cpp
++++ b/tests/unittests/ofh/transmitter/ofh_data_flow_uplane_downlink_data_impl_test.cpp
+@@ -34,6 +34,12 @@ public:
+     }
+   }
+ 
++  span<uint8_t> prepare_message(span<uint8_t>, const uplane_message_params&) override
++  {
++    ADD_FAILURE() << "Unexpected raw payload preparation in BF16 transmitter test";
++    return {};
++  }
++
+   units::bytes get_header_size(const ru_compression_params& params) const override { return units::bytes(8); }
+ 
+   unsigned build_message(span<uint8_t> buffer, span<const cbf16_t> grid, const uplane_message_params& params) override

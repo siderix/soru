@@ -1,0 +1,87 @@
+Vendored YANG modules for the NR low-PHY O-RU M-plane
+=====================================================
+
+Sources and revision policy
+---------------------------
+O-RAN.WG4.TS.MP-YANGs-R005-v22.00.zip
+SHA256: 3f8218eeb1f0509da82ea51d25aeeea29f00cd82082590405910d8e1946b1b58
+MP v22 clause 4.3 and Annex E Tables E-1 (O-RAN) / E-2 (external models).
+The zip is authoritative for O-RAN files, including files newer than Table E-1.
+Every vendored file is byte-identical to its pinned source; only its filename
+changes to module@<first revision statement>.yang.
+
+External sources: `sw/mplane/fetch_mplane_yang.py` holds the URL and SHA256 of every
+external file (O-RAN SC scp-oam-modeling bcbda9bc for the vendored IETF/IANA
+modules including both DHCPv6 dependencies; libyang 47351e59 and libnetconf2
+2add91c6 for stack-owned schemas used only to compute the closure) and checks
+them on every run. The final RFC 7317 iana-crypt-hash@2014-08-06 is not vendored:
+the stack recipe replaces libnetconf2's draft with it, and its URL and digest
+live once in stack.json.
+
+Why each file is here
+---------------------
+The served models and their full import closure are supplied below, minus
+stack-owned dependencies. Imports resolve even when their feature is disabled.
+The two DHCPv6 dependencies are added for the future DHCP work; o-ran-dhcp itself
+is compile-checked from the zip and is neither vendored nor installed here.
+
+  iana-hardware@2018-03-13: hardware identities for ietf-hardware and O-RAN hardware/interfaces
+  iana-if-type@2017-01-19: interface identities for o-ran-interfaces/processing-element
+  ietf-dhcpv6-common@2021-01-29: Table E-2 dependency reserved for later o-ran-dhcp installation
+  (ietf-dhcpv6-types@2018-09-04 is omitted from vendoring because the upstream IETF draft omits
+   an inline BSD license header; fetch on demand from o-ran-sc/scp-oam-modeling if enabling o-ran-dhcp.)
+  ietf-hardware@2018-03-13: base of o-ran-hardware
+  o-ran-common-yang-types@2025-04-14: imported by o-ran-uplane-conf
+  o-ran-compression-factors@2026-07-02: imported by o-ran-module-cap and o-ran-uplane-conf
+  o-ran-delay-management@2026-07-02: served: T2a/Ta3 capability and T12/T34 delay; ADAPTIVE-RU-PROFILE enabled
+  o-ran-hardware@2026-05-07: served: board identity and antenna connectors (augments ietf-hardware)
+  o-ran-interfaces@2026-07-02: served: fronthaul MAC, VLAN, L2 MTU and Ethernet payload limit
+  o-ran-module-cap@2026-07-02: served: carrier, spatial-stream and IQ-format capability
+  o-ran-operations@2026-07-02: served reset RPC and reset-persistent retry settings; other operations are not writable
+  o-ran-supervision@2026-07-02: native per-session watchdog and notification; SUPERVISION-WITH-SESSION-ID enabled
+  o-ran-performance-management@2026-07-02: served receive-window group only; normative includes under submodules/, no optional features
+  o-ran-file-management@2026-07-02: file listing, pinned SFTP upload/download
+  o-ran-pm-* submodules: unchanged normative PM include closure, not independent modules
+  o-ran-processing-element@2024-12-23: served: Ethernet transport flows
+  o-ran-sync@2026-07-02: served: G.8275.1 configuration, sync/PTP status, capability and notifications; no optional features
+  o-ran-uplane-conf@2026-07-02: served: endpoints, eAxC format, compression, arrays and carriers
+  o-ran-usermgmt@2024-08-12: imported user identity/leafrefs; operator user management is not implemented
+  o-ran-wg4-features@2026-07-02: imported feature definitions
+
+The stack supplies ietf-inet-types and ietf-yang-types (libyang built-ins),
+ietf-netconf-acm (sysrepo), and ietf-interfaces, ietf-ip and ietf-crypto-types
+(netopeer2 setup.sh). The SSH password type iana-crypt-hash also belongs to
+the stack. stack.json `schemas` is the single required revision table;
+installation asserts none is older than Table E-2, including server schemas.
+No duplicate stack-owned schema is vendored. Imported models do not imply
+implemented operator services.
+
+Licenses
+--------
+The O-RAN modules (`o-ran-*.yang`) are Copyright the O-RAN Alliance and carry,
+in each module's own `description` statement, a three-clause BSD-style grant
+("Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met ...").
+That grant is the license; it is reproduced verbatim inside every file and is
+not repeated here.
+
+The IETF modules (`ietf-*.yang`) are Copyright the IETF Trust and the persons
+identified as authors of the code, and are licensed under the Simplified BSD
+License as set forth in Section 4.c of the IETF Trust's Legal Provisions
+Relating to IETF Documents (https://trustee.ietf.org/license-info). The
+`iana-*.yang` modules carry the same IETF Trust notice. Each file states this in
+its own `description` statement.
+
+Refreshing
+----------
+python3 sw/mplane/fetch_mplane_yang.py /path/to/O-RAN.WG4.TS.MP-YANGs-R005-v22.00.zip
+checks the archive and every external file digest, recomputes the closure and
+reports drift; --write replaces the set, deleting old revisions.
+
+- o-ran-fm@2026-05-07: MP v22 Clause 11 active alarms and notifications;
+  HISTORICAL-ALARM-LIST is not enabled. Bytes are unchanged from the pinned zip.
+
+  o-ran-troubleshooting@2026-07-02: bounded generated historical diagnostics
+  o-ran-trace@2022-08-15: bounded generated post-start diagnostics
+
+Optional LOG-FILTER, SECURITY-LOGGING and hardware operation features stay off.

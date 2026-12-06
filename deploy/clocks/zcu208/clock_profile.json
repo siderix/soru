@@ -1,0 +1,48 @@
+{
+  "board": "zcu208",
+  "revision": "REV-A01",
+  "frequency_source": "ptp_clockmatrix_dco",
+  "time_source": "ptp_g8275_1_l2_two_step",
+  "external_reference_ports": [],
+  "link": {
+    "cage": "SFP0",
+    "breakout_leg": 1,
+    "line_rate_mbps": 25000,
+    "fec": "off",
+    "autoneg": false
+  },
+  "binding": {
+    "status": "pins_verified_hardware_not_run",
+    "required": [
+      "Official AMD ZCU208 ClockMatrix profile: Q11 156.25 MHz, readback and one-shot APLL verification",
+      "ClockMatrix DPLL1 write-frequency/Q3 10 MHz through FPGA to CLK104 CLKin2; LMK PLL1+PLL2 lock"
+    ]
+  },
+  "hardware_status": "NOT RUN",
+  "clocks": {
+    "radio_input_hz": 122880000,
+    "radio_hz": 245760000,
+    "rx_hz": 390625000,
+    "cleaned_reference_hz": 10000000,
+    "gt_reference_hz": 156250000
+  },
+  "clockmatrix": {
+    "bus": 10,
+    "address": 91,
+    "firmware": "4.8.7",
+    "hardware_revision": 5,
+    "profile": "8A34001_20191007_100MHz_CLK0_156MHz.txt",
+    "profile_sha256": "0deaf3345a135c4c9a6efcf2c06cb7491f42b55a267520fc8acedb12a0f5d2dc",
+    "dco": {
+      "dpll": 1,
+      "fod_hz": 640000000,
+      "output": 3,
+      "divider": 64,
+      "max_adj_ppb": 50000
+    }
+  },
+  "clock_spi": {
+    "lmk_bus": 1,
+    "lmk_chip_select": 1
+  }
+}

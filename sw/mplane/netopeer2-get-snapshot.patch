@@ -1,0 +1,33 @@
+netopeer2 2.8.7: answer <get> from one sysrepo operational snapshot
+
+Upstream path: src/netconf.c np_get_rpc_data(), used by np2srv_rpc_get_cb(),
+reads the running datastore and then, separately, the operational datastore
+with SR_OPER_NO_CONFIG, merging two snapshots taken at different times.
+Fixes: CONF v17 3.1.10.1 and MP v22 15.3.2 Figure 15.3.2-1. An autonomous
+carrier deactivation between the two reads returned active=ACTIVE with
+state=DISABLED, a combination the figure forbids. With every writable module
+subscribed (so its running data is enabled in operational, as this O-RU's
+M-plane app does), one operational read returns configuration and state from
+the same snapshot. It is not a general replacement for applications that
+leave running modules unsubscribed.
+
+--- a/src/netconf.c
++++ b/src/netconf.c
+@@ -66,14 +66,9 @@
+         goto cleanup;
+     }
+ 
+-    /* get base data from running */
+-    if ((reply = np_op_filter_data_get(user_sess, SR_DS_RUNNING, 0, SR_GET_NO_FILTER, xp_filter, &base_data))) {
+-        goto cleanup;
+-    }
+-
+-    /* then append base operational data */
+-    if ((reply = np_op_filter_data_get(user_sess, SR_DS_OPERATIONAL, 0, SR_OPER_NO_CONFIG | SR_GET_NO_FILTER, xp_filter,
+-            &base_data))) {
++    /* The O-RU enables all running modules. Keep their read locks held while
++     * collecting state, instead of combining two different snapshots. */
++    if ((reply = np_op_filter_data_get(user_sess, SR_DS_OPERATIONAL, 0, SR_GET_NO_FILTER, xp_filter, &base_data))) {
+         goto cleanup;
+     }
+ 

@@ -1,0 +1,126 @@
+name = "zcu216"
+part = "xczu49dr-ffvf1760-2-e"
+board_part = "xilinx.com:zcu216:part0:2.0"
+vivado_min_version = "2022.1"
+
+# Q3 is independent DPLL1/FOD1: clockmatrix.py, 640 MHz / 64 = 10 MHz.
+# The profile is programmed by the runner; no phase relation is guaranteed.
+[clocks.cleaned_reference]
+port = "cleaned_clock_p"
+frequency = { profile = "zcu216/clock_profile.json", clock = "cleaned_reference_hz" }
+relation = "asynchronous"
+
+[[xdc]]
+name = "zcu216_leds.xdc"
+requires_ports = ["GPIO_LED0_LS", "GPIO_LED1_LS", "GPIO_LED2_LS"]
+lines = [
+  "set_property PACKAGE_PIN C13      [get_ports \"GPIO_LED0_LS\"]",
+  "set_property IOSTANDARD  LVCMOS18 [get_ports \"GPIO_LED0_LS\"]",
+  "set_property PACKAGE_PIN D14      [get_ports \"GPIO_LED1_LS\"]",
+  "set_property IOSTANDARD  LVCMOS18 [get_ports \"GPIO_LED1_LS\"]",
+  "set_property PACKAGE_PIN D12      [get_ports \"GPIO_LED2_LS\"]",
+  "set_property IOSTANDARD  LVCMOS18 [get_ports \"GPIO_LED2_LS\"]",
+]
+
+# XM655 RF ports matching ZCU208 (DAC230_T2 CH0/CH2 on JHC3, ADC226_T2 CH0/CH2 on JHC7).
+# XCZU49DR has Quad-ADC tiles (2.5 GSPS max): each ADC slice outputs one 32-bit packed
+# {Q[15:0], I[15:0]} AXIS stream (no axis_q), and driver_block matches physical_block (0, 2).
+[rfdc_ports.DAC_A]
+label = "DAC230_T2_CH0 (XM655 JHC3)"
+kind = "dac"
+tile = 2
+physical_block = 0
+driver_block = 0
+analog_port = "vout20"
+axis_i = "s20"
+
+[rfdc_ports.DAC_B]
+label = "DAC230_T2_CH2 (XM655 JHC3)"
+kind = "dac"
+tile = 2
+physical_block = 2
+driver_block = 2
+analog_port = "vout22"
+axis_i = "s22"
+
+[rfdc_ports.ADC_A]
+label = "ADC226_T2_CH0 (XM655 JHC7)"
+kind = "adc"
+tile = 2
+physical_block = 0
+driver_block = 0
+analog_port = "vin20"
+axis_i = "m20"
+
+[rfdc_ports.ADC_B]
+label = "ADC226_T2_CH2 (XM655 JHC7)"
+kind = "adc"
+tile = 2
+physical_block = 2
+driver_block = 2
+analog_port = "vin22"
+axis_i = "m22"
+
+# CLK104 491.52 MHz LMX cable to DAC2 distributes pre-PLL reference to DAC0..2
+# (PLL -> 3.93216 GSPS, 16x -> 245.76 MHz) and ADC0..3 (PLL -> 1.96608 GSPS, 8x -> 245.76 MHz).
+[radio_mts]
+reference = { kind = "dac", tile = 2 }
+adc_source = 2
+dac_source = 2
+adc_reference_tile = 2
+dac_reference_tile = 2
+adc_tiles = 15
+adc_relays = [0, 1, 3]
+dac_relays = [0, 1]
+dac_tiles = 7
+adc_converter_msps = 1966.08
+adc_conversion = 8
+
+[[xdc]]
+name = "zcu216_sysref.xdc"
+requires_ports = ["radio_sysref"]
+lines = [
+  "set_property PACKAGE_PIN E11 [get_ports radio_sysref_clk_p]",
+  "set_property PACKAGE_PIN D11 [get_ports radio_sysref_clk_n]",
+  "set_property IOSTANDARD LVDS_25 [get_ports {radio_sysref_clk_p radio_sysref_clk_n}]",
+]
+
+# XM655 J44 pin 1 & pin 3 (J55 A2 & A4, Bank 87 LVCMOS18, 1.8 V) matching ZCU208,
+# mirrored onto ZCU216 PMOD0 J46 (Bank 88 LVCMOS18 -> on-board TI TXS0108E -> 3.3 V):
+# Top row (active-high TX):    PMOD0_0 (pin 1, G15) = Ch 0, PMOD0_1 (pin 2, G16) = Ch 1
+# Bottom row (complementary):  PMOD0_4 (pin 7, G13) = Ch 0_N, PMOD0_5 (pin 8, H13) = Ch 1_N
+[tx_switch]
+ports = ["DACIO_00", "DACIO_01"]
+headers = ["XM655 J44 pin 1 (F13, 1.8 V)", "XM655 J44 pin 3 (F14, 1.8 V)"]
+mirror_ports = ["PMOD0_0", "PMOD0_1"]
+mirror_headers = [
+  "ZCU216 PMOD0 J46 pin 1 (G15 -> 3.3 V via TXS0108E, TX0_EN active-high)",
+  "ZCU216 PMOD0 J46 pin 2 (G16 -> 3.3 V via TXS0108E, TX1_EN active-high)",
+]
+complementary_ports = ["PMOD0_4", "PMOD0_5"]
+complementary_headers = [
+  "ZCU216 PMOD0 J46 pin 7 (G13 -> 3.3 V via TXS0108E, TX0_EN_N active-low)",
+  "ZCU216 PMOD0 J46 pin 8 (H13 -> 3.3 V via TXS0108E, TX1_EN_N active-low)",
+]
+
+[[xdc]]
+name = "zcu216_tx_switch.xdc"
+processing_order = "LATE"
+requires_ports = ["DACIO_00", "DACIO_01", "PMOD0_0", "PMOD0_1", "PMOD0_4", "PMOD0_5"]
+lines = [
+  "set_property PACKAGE_PIN F13 [get_ports {DACIO_00[0]}]",
+  "set_property PACKAGE_PIN F14 [get_ports {DACIO_01[0]}]",
+  "set_property IOSTANDARD LVCMOS18 [get_ports {DACIO_00[0] DACIO_01[0]}]",
+  "set_property PACKAGE_PIN G15 [get_ports {PMOD0_0[0]}]",
+  "set_property PACKAGE_PIN G16 [get_ports {PMOD0_1[0]}]",
+  "set_property PACKAGE_PIN G13 [get_ports {PMOD0_4[0]}]",
+  "set_property PACKAGE_PIN H13 [get_ports {PMOD0_5[0]}]",
+  "set_property IOSTANDARD LVCMOS18 [get_ports {PMOD0_0[0] PMOD0_1[0] PMOD0_4[0] PMOD0_5[0]}]",
+  "set_property PULLTYPE PULLDOWN [get_ports {PMOD0_0[0] PMOD0_1[0]}]",
+  "set_property PULLTYPE PULLUP   [get_ports {PMOD0_4[0] PMOD0_5[0]}]",
+  # FPGA acceptance budget: 50 ns clock-to-pad. External front-end delay is
+  # the owner's responsibility; lead/lag remain provisional calibration.
+  "set tr_switch_pads [get_ports {DACIO_00[0] DACIO_01[0] PMOD0_0[0] PMOD0_1[0] PMOD0_4[0] PMOD0_5[0]}]",
+  "set tr_switch_regs [filter [all_fanin -flat -startpoints_only -only_cells -to $tr_switch_pads] {IS_SEQUENTIAL == 1}]",
+  "set_max_delay -datapath_only -from $tr_switch_regs -to $tr_switch_pads 50.0",
+]

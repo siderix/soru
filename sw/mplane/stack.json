@@ -1,0 +1,360 @@
+{
+  "os_packages": [
+    "linuxptp",
+    "ca-certificates",
+    "tar",
+    "xz-utils",
+    "build-essential",
+    "patch",
+    "cmake",
+    "pkg-config",
+    "python3-dev",
+    "python3-venv",
+    "libffi-dev",
+    "libssl-dev",
+    "libpcre2-dev",
+    "zlib1g-dev",
+    "openssh-client",
+    "openssl",
+    "libcurl4-openssl-dev",
+    "libcrypt-dev"
+  ],
+  "c": [
+    {
+      "name": "libssh",
+      "version": "0.11.5",
+      "url": "https://www.libssh.org/files/0.11/libssh-0.11.5.tar.xz",
+      "sha256": "6898ba9dd836d618b71dc7a4bb786a502c173cef5cafbf20fe5e0567ba4ea30c",
+      "note": "Newest 0.11 patch; OpenSSL 3 SSH server backend; use a source build on both host types.",
+      "cmake": {
+        "WITH_GSSAPI": "OFF",
+        "WITH_EXAMPLES": "OFF",
+        "WITH_TESTING": "OFF",
+        "WITH_MBEDTLS": "OFF"
+      }
+    },
+    {
+      "name": "libyang",
+      "version": "5.8.6",
+      "url": "https://codeload.github.com/CESNET/libyang/tar.gz/refs/tags/v5.8.6",
+      "sha256": "6906b0f26c1d4494c5c2464313b16169ec92ccd07b45ecf3a1e9eb9cd7a55c0b",
+      "note": "Newest libyang 5 patch release; required by libnetconf2 4.4.10 and sysrepo 5.1.0; Python libyang 5 uses SO major 5.",
+      "cmake": {
+        "ENABLE_TESTS": "OFF",
+        "ENABLE_VALGRIND_TESTS": "OFF"
+      }
+    },
+    {
+      "name": "libnetconf2",
+      "version": "4.4.10",
+      "url": "https://codeload.github.com/CESNET/libnetconf2/tar.gz/refs/tags/v4.4.10",
+      "sha256": "ee52910da3e09f7cfb00f980ec7adb66b792373278b28ec43476934cb123112b",
+      "note": "Newest 4.4 patch, >= netopeer2 4.4.3 minimum; uses libyang 5.8.6. Upstream requires OS libcurl headers even with netopeer2 URL support disabled.",
+      "cmake": {
+        "ENABLE_TESTS": "OFF",
+        "ENABLE_PAM": "OFF",
+        "ENABLE_EXAMPLES": "OFF"
+      },
+      "yang": [
+        {
+          "name": "iana-crypt-hash",
+          "url": "https://www.iana.org/assignments/yang-parameters/iana-crypt-hash@2014-08-06.yang",
+          "sha256": "67fc90d30cb6ba3b7697cf95de2ed4fad6eadf36d4bba0ef4f53e60c7719addd"
+        }
+      ]
+    },
+    {
+      "name": "sysrepo",
+      "version": "5.1.0",
+      "url": "https://codeload.github.com/sysrepo/sysrepo/tar.gz/refs/tags/v5.1.0",
+      "sha256": "e43d59320309f81c14f7f4224661253df767ebcc9a9b269a54b3577c96f406e4",
+      "note": "Newest published release satisfying >=4.6.1 (there is no published 4.6.x tag); SO 8.7 remains compatible with netopeer2 and sysrepo Python 2 (SO major 8).",
+      "cmake": {
+        "ENABLE_TESTS": "OFF",
+        "ENABLE_EXAMPLES": "OFF",
+        "ENABLE_SYSREPO_PLUGIND": "OFF",
+        "ENABLE_SYSREPO_NOTIFD": "OFF"
+      }
+    },
+    {
+      "name": "netopeer2",
+      "version": "2.8.7",
+      "url": "https://codeload.github.com/CESNET/netopeer2/tar.gz/refs/tags/v2.8.7",
+      "sha256": "15fc71bc79e0dd69d741b1c396615260971cf418029183456ece55ae68b4897f",
+      "note": "Required server release; upstream minima libyang 5.1.3, libnetconf2 4.4.3, sysrepo 4.6.1.",
+      "cmake": {
+        "BUILD_CLI": "OFF",
+        "ENABLE_TESTS": "OFF",
+        "ENABLE_URL": "OFF",
+        "SYSREPO_SETUP": "OFF"
+      }
+    }
+  ],
+  "python": [
+    {
+      "name": "pip",
+      "version": "25.1.1",
+      "note": "Pinned installer, Python >=3.9.",
+      "artifacts": [
+        {
+          "url": "https://files.pythonhosted.org/packages/29/a2/d40fb2460e883eca5199c62cfc2463fd261f760556ae6290f88488c362c0/pip-25.1.1-py3-none-any.whl",
+          "sha256": "2913a38a2abf4ea6b64ab507bd9e967f3b53dc1ede74b01b0931e1ce548751af"
+        }
+      ]
+    },
+    {
+      "name": "setuptools",
+      "version": "80.9.0",
+      "note": "Binding build backend; build isolation disabled.",
+      "artifacts": [
+        {
+          "url": "https://files.pythonhosted.org/packages/a3/dc/17031897dae0efacfea57dfd3a82fdd2a2aeb58e0ff71b77b87e44edc772/setuptools-80.9.0-py3-none-any.whl",
+          "sha256": "062d34222ad13e0cc312a4c02d73f059e86a4acbfbdea8f8f76b28c99f306922"
+        }
+      ]
+    },
+    {
+      "name": "wheel",
+      "version": "0.45.1",
+      "note": "Binding wheel build backend.",
+      "artifacts": [
+        {
+          "url": "https://files.pythonhosted.org/packages/0b/2c/87f3254fd8ffd29e4c02732eee68a83a1d3c346ae39bc6822dcbcb697f2b/wheel-0.45.1-py3-none-any.whl",
+          "sha256": "708e7481cc80179af0e556bbf0cc00b8444c7321e2700b8d8580231d13017248"
+        }
+      ]
+    },
+    {
+      "name": "cffi",
+      "version": "2.0.0",
+      "note": "Binding FFI; also required by cryptography and PyNaCl.",
+      "artifacts": [
+        {
+          "url": "https://files.pythonhosted.org/packages/4f/27/6933a8b2562d7bd1fb595074cf99cc81fc3789f6a6c05cdabb46284a3188/cffi-2.0.0-cp310-cp310-manylinux2014_aarch64.manylinux_2_17_aarch64.whl",
+          "sha256": "3e837e369566884707ddaf85fc1744b47575005c0a229de3327f8f9a20f4efeb"
+        },
+        {
+          "url": "https://files.pythonhosted.org/packages/98/29/9b366e70e243eb3d14a5cb488dfd3a0b6b2f1fb001a203f653b93ccfac88/cffi-2.0.0-cp310-cp310-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+          "sha256": "fc7de24befaeae77ba923797c7c87834c73648a05a4bde34b3b7e5588973a453"
+        },
+        {
+          "url": "https://files.pythonhosted.org/packages/d5/72/12b5f8d3865bf0f87cf1404d8c374e7487dcf097a1c91c436e72e6badd83/cffi-2.0.0-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.whl",
+          "sha256": "b21e08af67b8a103c71a250401c78d5e0893beff75e28c53c98f4de42f774062"
+        },
+        {
+          "url": "https://files.pythonhosted.org/packages/78/2d/7fa73dfa841b5ac06c7b8855cfc18622132e365f5b81d02230333ff26e9e/cffi-2.0.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+          "sha256": "3e17ed538242334bf70832644a32a7aae3d83b57567f9fd60a26257e992b79ba"
+        }
+      ]
+    },
+    {
+      "name": "pycparser",
+      "version": "2.23",
+      "note": "cffi dependency.",
+      "artifacts": [
+        {
+          "url": "https://files.pythonhosted.org/packages/a0/e3/59cd50310fc9b59512193629e1984c1f95e5c8ae6e5d8c69532ccc65a7fe/pycparser-2.23-py3-none-any.whl",
+          "sha256": "e5c6e8d3fbad53479cab09ac03729e0a9faf2bee3db8208a550daf5af81a5934"
+        }
+      ]
+    },
+    {
+      "name": "libyang",
+      "version": "5.0.0",
+      "note": "CESNET binding for libyang SO major 5; built from source against PREFIX.",
+      "artifacts": [
+        {
+          "url": "https://files.pythonhosted.org/packages/bb/87/a5ad837716b329e662a71140f0546b7762b44474196f7597da9426be525e/libyang-5.0.0.tar.gz",
+          "sha256": "2b5ebe055e9d008d3a9b2b5f54d4ccf6d47da248ab537297d29ce6a74e873926"
+        }
+      ]
+    },
+    {
+      "name": "sysrepo",
+      "version": "2.0.0",
+      "note": "sysrepo binding for SO major 8; built from source against PREFIX.",
+      "artifacts": [
+        {
+          "url": "https://files.pythonhosted.org/packages/19/00/774fa20c9f9cddd5414bfd0fcb7e167a895cc281784d72658ec256dcaed7/sysrepo-2.0.0.tar.gz",
+          "sha256": "c20eb04563f26df6f91fb2bbdb51b55f71f660276f59df2316bdf985d893af12"
+        }
+      ]
+    },
+    {
+      "name": "ncclient",
+      "version": "0.7.1",
+      "note": "NETCONF SSH and RFC 8071 call-home client.",
+      "artifacts": [
+        {
+          "url": "https://files.pythonhosted.org/packages/5b/7c/c0c06d1696b03b901fa5a854b03e16f35c5c5cc8f00a0f43217dc467cd39/ncclient-0.7.1-py3-none-any.whl",
+          "sha256": "47beeeee6074bd70a9215c4d353b51c7237af3c5c15269d81692810f2aa15147"
+        }
+      ]
+    },
+    {
+      "name": "paramiko",
+      "version": "4.0.0",
+      "note": "ncclient SSH transport.",
+      "artifacts": [
+        {
+          "url": "https://files.pythonhosted.org/packages/a9/90/a744336f5af32c433bd09af7854599682a383b37cfd78f7de263de6ad6cb/paramiko-4.0.0-py3-none-any.whl",
+          "sha256": "0e20e00ac666503bf0b4eda3b6d833465a2b7aff2e2b3d79a8bba5ef144ee3b9"
+        }
+      ]
+    },
+    {
+      "name": "lxml",
+      "version": "6.0.2",
+      "note": "ncclient XML parser.",
+      "artifacts": [
+        {
+          "url": "https://files.pythonhosted.org/packages/02/5a/a7d53b3291c324e0b6e48f3c797be63836cc52156ddf8f33cd72aac78866/lxml-6.0.2-cp310-cp310-manylinux2014_aarch64.manylinux_2_17_aarch64.whl",
+          "sha256": "f952dacaa552f3bb8834908dddd500ba7d508e6ea6eb8c52eb2d28f48ca06a31"
+        },
+        {
+          "url": "https://files.pythonhosted.org/packages/f5/55/d465e9b89df1761674d8672bb3e4ae2c47033b01ec243964b6e334c6743f/lxml-6.0.2-cp310-cp310-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+          "sha256": "71695772df6acea9f3c0e59e44ba8ac50c4f125217e84aab21074a1a55e7e5c9"
+        },
+        {
+          "url": "https://files.pythonhosted.org/packages/f1/ca/31fb37f99f37f1536c133476674c10b577e409c0a624384147653e38baf2/lxml-6.0.2-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.whl",
+          "sha256": "a8bef9b9825fa8bc816a6e641bb67219489229ebc648be422af695f6e7a4fa7f"
+        },
+        {
+          "url": "https://files.pythonhosted.org/packages/da/87/f6cb9442e4bada8aab5ae7e1046264f62fdbeaa6e3f6211b93f4c0dd97f1/lxml-6.0.2-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+          "sha256": "65ea18d710fd14e0186c2f973dc60bb52039a275f82d3c44a0e42b43440ea534"
+        }
+      ]
+    },
+    {
+      "name": "bcrypt",
+      "version": "5.0.0",
+      "note": "paramiko dependency.",
+      "artifacts": [
+        {
+          "url": "https://files.pythonhosted.org/packages/45/b6/4c1205dde5e464ea3bd88e8742e19f899c16fa8916fb8510a851fae985b5/bcrypt-5.0.0-cp38-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl",
+          "sha256": "c2388ca94ffee269b6038d48747f4ce8df0ffbea43f31abfa18ac72f0218effb"
+        },
+        {
+          "url": "https://files.pythonhosted.org/packages/3b/71/427945e6ead72ccffe77894b2655b695ccf14ae1866cd977e185d606dd2f/bcrypt-5.0.0-cp38-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+          "sha256": "560ddb6ec730386e7b3b26b8b4c88197aaed924430e7b74666a586ac997249ef"
+        }
+      ]
+    },
+    {
+      "name": "cryptography",
+      "version": "46.0.5",
+      "note": "paramiko dependency; wheels for native x86_64 and aarch64.",
+      "artifacts": [
+        {
+          "url": "https://files.pythonhosted.org/packages/0f/04/c85bdeab78c8bc77b701bf0d9bdcf514c044e18a46dcff330df5448631b0/cryptography-46.0.5-cp38-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl",
+          "sha256": "7d1f30a86d2757199cb2d56e48cce14deddf1f9c95f1ef1b64ee91ea43fe2e18"
+        },
+        {
+          "url": "https://files.pythonhosted.org/packages/5c/32/9b87132a2f91ee7f5223b091dc963055503e9b442c98fc0b8a5ca765fab0/cryptography-46.0.5-cp38-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+          "sha256": "039917b0dc418bb9f6edce8a906572d69e74bd330b0b3fea4f79dab7f8ddd235"
+        }
+      ]
+    },
+    {
+      "name": "pynacl",
+      "version": "1.6.2",
+      "note": "paramiko dependency.",
+      "artifacts": [
+        {
+          "url": "https://files.pythonhosted.org/packages/1e/b4/e927e0653ba63b02a4ca5b4d852a8d1d678afbf69b3dbf9c4d0785ac905c/pynacl-1.6.2-cp38-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl",
+          "sha256": "8845c0631c0be43abdd865511c41eab235e0be69c81dc66a50911594198679b0"
+        },
+        {
+          "url": "https://files.pythonhosted.org/packages/7f/81/d60984052df5c97b1d24365bc1e30024379b42c4edcd79d2436b1b9806f2/pynacl-1.6.2-cp38-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+          "sha256": "22de65bb9010a725b0dac248f353bb072969c94fa8d6b1f34b87d7953cf7bbe4"
+        }
+      ]
+    },
+    {
+      "name": "invoke",
+      "version": "2.2.1",
+      "note": "paramiko dependency.",
+      "artifacts": [
+        {
+          "url": "https://files.pythonhosted.org/packages/32/4b/b99e37f88336009971405cbb7630610322ed6fbfa31e1d7ab3fbf3049a2d/invoke-2.2.1-py3-none-any.whl",
+          "sha256": "2413bc441b376e5cd3f55bb5d364f973ad8bdd7bf87e53c79de3c11bf3feecc8"
+        }
+      ]
+    },
+    {
+      "name": "typing-extensions",
+      "version": "4.15.0",
+      "note": "cryptography dependency on jammy Python 3.10.",
+      "artifacts": [
+        {
+          "url": "https://files.pythonhosted.org/packages/18/67/36e9267722cc04a6b9f15c7f3441c2363321a3ea07da7ae0c0707beb2a9c/typing_extensions-4.15.0-py3-none-any.whl",
+          "sha256": "f0fa19c6845758ab08074a0cfa8b7aecb71c999ca73d62883bc25cc018c4e548"
+        }
+      ]
+    },
+    {
+      "name": "PyYAML",
+      "version": "6.0.3",
+      "note": "O-DU configuration and release clients.",
+      "artifacts": [
+        {
+          "url": "https://files.pythonhosted.org/packages/43/f7/0e6a5ae5599c838c696adb4e6330a59f463265bfa1e116cfd1fbb0abaaae/pyyaml-6.0.3-cp310-cp310-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl",
+          "sha256": "b30236e45cf30d2b8e7b3e85881719e98507abed1011bf463a8fa23e9c3e98a8"
+        },
+        {
+          "url": "https://files.pythonhosted.org/packages/7a/1e/7acc4f0e74c4b3d9531e24739e0ab832a5edf40e64fbae1a9c01941cabd7/pyyaml-6.0.3-cp310-cp310-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+          "sha256": "9c7708761fccb9397fe64bbc0395abcae8c4bf7b0eac081e12b809bf47700d0b"
+        },
+        {
+          "url": "https://files.pythonhosted.org/packages/ed/23/7a778b6bd0b9a8039df8b1b1d80e2e2ad78aa04171592c8a5c43a56a6af4/pyyaml-6.0.3-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl",
+          "sha256": "9149cad251584d5fb4981be1ecde53a1ca46c891a79788c0df828d2f166bda28"
+        },
+        {
+          "url": "https://files.pythonhosted.org/packages/8b/9d/b3589d3877982d4f2329302ef98a8026e7f4443c765c46cfecc8858c6b4b/pyyaml-6.0.3-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+          "sha256": "ba1cc08a7ccde2d2ec775841541641e4548226580ab850948cbfda66a1befcdc"
+        }
+      ]
+    },
+    {
+      "name": "tomli",
+      "version": "2.2.1",
+      "note": "Board descriptor parser, including the board Python 3.10 runtime.",
+      "artifacts": [
+        {
+          "url": "https://files.pythonhosted.org/packages/6e/c2/61d3e0f47e2b74ef40a68b9e6ad5984f6241a942f7cd3bbfbdbd03861ea9/tomli-2.2.1-py3-none-any.whl",
+          "sha256": "cb55c73c5f4408779d0cf3eef9f762b9c9f147a77de7b258bef0a5628adc85cc"
+        }
+      ]
+    }
+  ],
+  "schemas": {
+    "ietf-inet-types": "2025-12-22",
+    "ietf-yang-types": "2025-12-22",
+    "ietf-interfaces": "2018-02-20",
+    "ietf-ip": "2018-02-22",
+    "ietf-netconf-acm": "2018-02-14",
+    "ietf-crypto-types": "2024-10-10",
+    "iana-crypt-hash": "2014-08-06",
+    "iana-ssh-encryption-algs": "2024-10-16",
+    "iana-ssh-key-exchange-algs": "2024-10-16",
+    "iana-ssh-mac-algs": "2024-10-16",
+    "iana-ssh-public-key-algs": "2024-10-16",
+    "iana-tls-cipher-suite-algs": "2024-10-16",
+    "ietf-datastores": "2018-02-14",
+    "ietf-keystore": "2024-10-10",
+    "ietf-netconf": "2011-06-01",
+    "ietf-netconf-monitoring": "2010-10-04",
+    "ietf-netconf-notifications": "2012-02-06",
+    "ietf-network-instance": "2019-01-21",
+    "ietf-restconf": "2017-01-26",
+    "ietf-subscribed-notifications": "2019-09-09",
+    "ietf-ssh-common": "2024-10-10",
+    "ietf-ssh-server": "2024-10-10",
+    "ietf-tls-common": "2024-10-10",
+    "ietf-tls-server": "2024-10-10",
+    "ietf-truststore": "2024-10-10",
+    "ietf-x509-cert-to-name": "2014-12-10",
+    "ietf-yang-library": "2019-01-04",
+    "ietf-yang-schema-mount": "2019-01-14"
+  }
+}

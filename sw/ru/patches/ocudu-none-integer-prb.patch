@@ -1,0 +1,67 @@
+diff --git a/lib/ofh/compression/iq_compression_none_impl.cpp b/lib/ofh/compression/iq_compression_none_impl.cpp
+index 85a3faa..bb5917f 100644
+--- a/lib/ofh/compression/iq_compression_none_impl.cpp
++++ b/lib/ofh/compression/iq_compression_none_impl.cpp
+@@ -39,8 +39,7 @@ void iq_compression_none_impl::compress(span<uint8_t>                buffer,
+     // View over output bytes corresponding to the current PRB.
+     span<uint8_t> out_compr_prb(&buffer[rb * prb_size], prb_size);
+ 
+-    bit_buffer bit_buf = bit_buffer::from_bytes(out_compr_prb);
+-    pack_bytes(bit_buf, conv_buffer, params.data_width);
++    compress_prb_generic(out_compr_prb, conv_buffer, params.data_width);
+ 
+     in_sample_idx += (NOF_SUBCARRIERS_PER_RB * 2);
+   }
+@@ -71,12 +70,10 @@ bool iq_compression_none_impl::decompress(span<cbf16_t>                output,
+   for (unsigned c_prb_idx = 0, e = nof_prbs; c_prb_idx != e; ++c_prb_idx) {
+     span<const uint8_t> c_prb(&input[c_prb_idx * prb_size], prb_size);
+ 
+-    bit_buffer_reader bits_reader = bit_buffer_reader::from_bytes(c_prb);
+-    for (unsigned i = 0, read_pos = 0; i != NOF_SUBCARRIERS_PER_RB; ++i) {
+-      int16_t re = q.sign_extend(unpack_bits(bits_reader, read_pos, params.data_width));
+-      int16_t im = q.sign_extend(unpack_bits(bits_reader, read_pos + params.data_width, params.data_width));
+-      read_pos += (params.data_width * 2);
+-      output[out_idx++] = {q.to_float(re), q.to_float(im)};
++    std::array<int16_t, NOF_SUBCARRIERS_PER_RB * 2> quantized;
++    decompress_prb_generic(quantized, c_prb, params.data_width);
++    for (unsigned i = 0; i != NOF_SUBCARRIERS_PER_RB; ++i) {
++      output[out_idx++] = {q.to_float(quantized[2 * i]), q.to_float(quantized[2 * i + 1])};
+     }
+   }
+ 
+@@ -94,3 +91,20 @@ void iq_compression_none_impl::log_post_quantization_rms(span<const int16_t> sam
+     }
+   }
+ }
++
++void iq_compression_none_impl::compress_prb_generic(span<uint8_t> output, span<const int16_t> samples, unsigned width)
++{
++  ocudu_assert(samples.size() == 2 * NOF_SUBCARRIERS_PER_RB, "Expected one PRB");
++  bit_buffer bits = bit_buffer::from_bytes(output);
++  pack_bytes(bits, samples, width);
++}
++
++void iq_compression_none_impl::decompress_prb_generic(span<int16_t> output, span<const uint8_t> input, unsigned width)
++{
++  ocudu_assert(output.size() == 2 * NOF_SUBCARRIERS_PER_RB, "Expected one PRB");
++  quantizer q(width);
++  auto bits = bit_buffer_reader::from_bytes(input);
++  for (unsigned i = 0; i != output.size(); ++i) {
++    output[i] = q.sign_extend(unpack_bits(bits, i * width, width));
++  }
++}
+diff --git a/lib/ofh/compression/iq_compression_none_impl.h b/lib/ofh/compression/iq_compression_none_impl.h
+index cbc070e..74c0dfe 100644
+--- a/lib/ofh/compression/iq_compression_none_impl.h
++++ b/lib/ofh/compression/iq_compression_none_impl.h
+@@ -28,6 +28,10 @@ public:
+   virtual bool
+   decompress(span<cbf16_t> iq_data, span<const uint8_t> compressed_data, const ru_compression_params& params) override;
+ 
++  /// Integer PRB adapters; samples use the codec's quantized fixed-point range.
++  static void compress_prb_generic(span<uint8_t> output, span<const int16_t> samples, unsigned width);
++  static void decompress_prb_generic(span<int16_t> output, span<const uint8_t> input, unsigned width);
++
+ protected:
+   /// \brief Prints to the log the root mean square (RMS) value of the given samples.
+   ///

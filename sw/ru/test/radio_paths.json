@@ -1,0 +1,842 @@
+[
+  {
+    "budget_cc": {
+      "allowances_cc": {
+        "ingress_acceptance_delay": {
+          "at": "source",
+          "direction": "ingress",
+          "value_cc": null
+        },
+        "rfdc_reference_delay": {
+          "at": "destination",
+          "direction": "egress",
+          "value_cc": null
+        }
+      },
+      "frame": "oran.dl.last_sample_air",
+      "last_by_cc": -276
+    },
+    "destination": "tx0.published.last",
+    "name": "dl0",
+    "reference_timing": {
+      "protocols": [
+        {
+          "pattern": {
+            "body": {
+              "pattern": "sequence",
+              "steps": [
+                {
+                  "pattern": "mark",
+                  "point": {
+                    "name": "oran.dl.window_air",
+                    "point": "reference"
+                  }
+                },
+                {
+                  "pattern": "mark",
+                  "point": {
+                    "name": "oran.dl.first_sample_air",
+                    "point": "reference"
+                  }
+                },
+                {
+                  "body": {
+                    "duration": {
+                      "max": 2,
+                      "min": 2,
+                      "time_base": {
+                        "base": "fabric"
+                      }
+                    },
+                    "pattern": "idle"
+                  },
+                  "count": {
+                    "count": "transaction",
+                    "field": "grant.cp_length"
+                  },
+                  "pattern": "repeat"
+                },
+                {
+                  "pattern": "mark",
+                  "point": {
+                    "name": "oran.dl.first_useful_air",
+                    "point": "reference"
+                  }
+                },
+                {
+                  "body": {
+                    "duration": {
+                      "max": 2,
+                      "min": 2,
+                      "time_base": {
+                        "base": "fabric"
+                      }
+                    },
+                    "pattern": "idle"
+                  },
+                  "count": {
+                    "count": "exact",
+                    "value": 4095
+                  },
+                  "pattern": "repeat"
+                },
+                {
+                  "pattern": "mark",
+                  "point": {
+                    "name": "oran.dl.last_sample_air",
+                    "point": "reference"
+                  }
+                }
+              ]
+            },
+            "pattern": "frame"
+          },
+          "port": "grants",
+          "time_base": {
+            "base": "external",
+            "edge": "trigger_seconds/trigger_cycles",
+            "port": "grants"
+          }
+        }
+      ],
+      "rates": [],
+      "relations": [
+        {
+          "from": {
+            "event": "first",
+            "point": "port",
+            "port": "eth_rx"
+          },
+          "max": 0,
+          "min": 0,
+          "time_base": {
+            "base": "fabric"
+          },
+          "to": {
+            "name": "eth_rx.accepted.first",
+            "point": "reference"
+          }
+        },
+        {
+          "from": {
+            "event": "last",
+            "point": "port",
+            "port": "tx0"
+          },
+          "max": 0,
+          "min": 0,
+          "time_base": {
+            "base": "fabric"
+          },
+          "to": {
+            "name": "tx0.published.last",
+            "point": "reference"
+          }
+        },
+        {
+          "from": {
+            "name": "oran.dl.first_sample_air",
+            "point": "reference"
+          },
+          "max": -24576,
+          "min": -95846,
+          "time_base": {
+            "base": "fabric"
+          },
+          "to": {
+            "name": "eth_rx.accepted.first",
+            "point": "reference"
+          }
+        }
+      ],
+      "version": 1
+    },
+    "relation": "oran.dl0.record_window_fragments",
+    "source": "eth_rx.accepted.first"
+  },
+  {
+    "budget_cc": {
+      "allowances_cc": {
+        "ingress_acceptance_delay": {
+          "at": "source",
+          "direction": "ingress",
+          "value_cc": null
+        },
+        "rfdc_reference_delay": {
+          "at": "destination",
+          "direction": "egress",
+          "value_cc": null
+        }
+      },
+      "frame": "oran.dl.last_sample_air",
+      "last_by_cc": -276
+    },
+    "destination": "tx1.published.last",
+    "name": "dl1",
+    "reference_timing": {
+      "protocols": [
+        {
+          "pattern": {
+            "body": {
+              "pattern": "sequence",
+              "steps": [
+                {
+                  "pattern": "mark",
+                  "point": {
+                    "name": "oran.dl.window_air",
+                    "point": "reference"
+                  }
+                },
+                {
+                  "pattern": "mark",
+                  "point": {
+                    "name": "oran.dl.first_sample_air",
+                    "point": "reference"
+                  }
+                },
+                {
+                  "body": {
+                    "duration": {
+                      "max": 2,
+                      "min": 2,
+                      "time_base": {
+                        "base": "fabric"
+                      }
+                    },
+                    "pattern": "idle"
+                  },
+                  "count": {
+                    "count": "transaction",
+                    "field": "grant.cp_length"
+                  },
+                  "pattern": "repeat"
+                },
+                {
+                  "pattern": "mark",
+                  "point": {
+                    "name": "oran.dl.first_useful_air",
+                    "point": "reference"
+                  }
+                },
+                {
+                  "body": {
+                    "duration": {
+                      "max": 2,
+                      "min": 2,
+                      "time_base": {
+                        "base": "fabric"
+                      }
+                    },
+                    "pattern": "idle"
+                  },
+                  "count": {
+                    "count": "exact",
+                    "value": 4095
+                  },
+                  "pattern": "repeat"
+                },
+                {
+                  "pattern": "mark",
+                  "point": {
+                    "name": "oran.dl.last_sample_air",
+                    "point": "reference"
+                  }
+                }
+              ]
+            },
+            "pattern": "frame"
+          },
+          "port": "grants",
+          "time_base": {
+            "base": "external",
+            "edge": "trigger_seconds/trigger_cycles",
+            "port": "grants"
+          }
+        }
+      ],
+      "rates": [],
+      "relations": [
+        {
+          "from": {
+            "event": "first",
+            "point": "port",
+            "port": "eth_rx"
+          },
+          "max": 0,
+          "min": 0,
+          "time_base": {
+            "base": "fabric"
+          },
+          "to": {
+            "name": "eth_rx.accepted.first",
+            "point": "reference"
+          }
+        },
+        {
+          "from": {
+            "event": "last",
+            "point": "port",
+            "port": "tx1"
+          },
+          "max": 0,
+          "min": 0,
+          "time_base": {
+            "base": "fabric"
+          },
+          "to": {
+            "name": "tx1.published.last",
+            "point": "reference"
+          }
+        },
+        {
+          "from": {
+            "name": "oran.dl.first_sample_air",
+            "point": "reference"
+          },
+          "max": -24576,
+          "min": -95846,
+          "time_base": {
+            "base": "fabric"
+          },
+          "to": {
+            "name": "eth_rx.accepted.first",
+            "point": "reference"
+          }
+        }
+      ],
+      "version": 1
+    },
+    "relation": "oran.dl1.record_window_fragments",
+    "source": "eth_rx.accepted.first"
+  },
+  {
+    "budget_cc": {
+      "allowances_cc": {
+        "eth_tx_reference_delay": {
+          "at": "destination",
+          "direction": "egress",
+          "value_cc": null
+        },
+        "rfdc_reference_delay": {
+          "at": "reference",
+          "direction": "ingress",
+          "value_cc": null
+        }
+      },
+      "first_not_before_cc": 12288,
+      "frame": "oran.ul.window_air",
+      "last_by_cc": 110592
+    },
+    "destination": "eth_tx.published.last",
+    "name": "ul0",
+    "reference_timing": {
+      "protocols": [
+        {
+          "pattern": {
+            "body": {
+              "pattern": "sequence",
+              "steps": [
+                {
+                  "pattern": "mark",
+                  "point": {
+                    "name": "oran.ul.window_air",
+                    "point": "reference"
+                  }
+                },
+                {
+                  "pattern": "mark",
+                  "point": {
+                    "name": "oran.ul.first_sample_air",
+                    "point": "reference"
+                  }
+                },
+                {
+                  "body": {
+                    "duration": {
+                      "max": 2,
+                      "min": 2,
+                      "time_base": {
+                        "base": "fabric"
+                      }
+                    },
+                    "pattern": "idle"
+                  },
+                  "count": {
+                    "count": "transaction",
+                    "field": "grant.cp_length"
+                  },
+                  "pattern": "repeat"
+                },
+                {
+                  "pattern": "mark",
+                  "point": {
+                    "name": "oran.ul.first_useful_air",
+                    "point": "reference"
+                  }
+                },
+                {
+                  "body": {
+                    "duration": {
+                      "max": 2,
+                      "min": 2,
+                      "time_base": {
+                        "base": "fabric"
+                      }
+                    },
+                    "pattern": "idle"
+                  },
+                  "count": {
+                    "count": "exact",
+                    "value": 4095
+                  },
+                  "pattern": "repeat"
+                },
+                {
+                  "pattern": "mark",
+                  "point": {
+                    "name": "oran.ul.last_sample_air",
+                    "point": "reference"
+                  }
+                }
+              ]
+            },
+            "pattern": "frame"
+          },
+          "port": "grants",
+          "time_base": {
+            "base": "external",
+            "edge": "trigger_seconds/trigger_cycles",
+            "port": "grants"
+          }
+        }
+      ],
+      "rates": [],
+      "relations": [
+        {
+          "from": {
+            "event": "first",
+            "point": "port",
+            "port": "rx0"
+          },
+          "max": 0,
+          "min": 0,
+          "time_base": {
+            "base": "fabric"
+          },
+          "to": {
+            "name": "rx0.accepted.first",
+            "point": "reference"
+          }
+        },
+        {
+          "from": {
+            "event": "last",
+            "point": "port",
+            "port": "eth_tx"
+          },
+          "max": 0,
+          "min": 0,
+          "time_base": {
+            "base": "fabric"
+          },
+          "to": {
+            "name": "eth_tx.published.last",
+            "point": "reference"
+          }
+        }
+      ],
+      "version": 1
+    },
+    "relation": "oran.ul0.record_window_fragments",
+    "source": "rx0.accepted.first"
+  },
+  {
+    "budget_cc": {
+      "allowances_cc": {
+        "eth_tx_reference_delay": {
+          "at": "destination",
+          "direction": "egress",
+          "value_cc": null
+        },
+        "rfdc_reference_delay": {
+          "at": "reference",
+          "direction": "ingress",
+          "value_cc": null
+        }
+      },
+      "first_not_before_cc": 12288,
+      "frame": "oran.ul.window_air",
+      "last_by_cc": 110592
+    },
+    "destination": "eth_tx.published.last",
+    "name": "ul1",
+    "reference_timing": {
+      "protocols": [
+        {
+          "pattern": {
+            "body": {
+              "pattern": "sequence",
+              "steps": [
+                {
+                  "pattern": "mark",
+                  "point": {
+                    "name": "oran.ul.window_air",
+                    "point": "reference"
+                  }
+                },
+                {
+                  "pattern": "mark",
+                  "point": {
+                    "name": "oran.ul.first_sample_air",
+                    "point": "reference"
+                  }
+                },
+                {
+                  "body": {
+                    "duration": {
+                      "max": 2,
+                      "min": 2,
+                      "time_base": {
+                        "base": "fabric"
+                      }
+                    },
+                    "pattern": "idle"
+                  },
+                  "count": {
+                    "count": "transaction",
+                    "field": "grant.cp_length"
+                  },
+                  "pattern": "repeat"
+                },
+                {
+                  "pattern": "mark",
+                  "point": {
+                    "name": "oran.ul.first_useful_air",
+                    "point": "reference"
+                  }
+                },
+                {
+                  "body": {
+                    "duration": {
+                      "max": 2,
+                      "min": 2,
+                      "time_base": {
+                        "base": "fabric"
+                      }
+                    },
+                    "pattern": "idle"
+                  },
+                  "count": {
+                    "count": "exact",
+                    "value": 4095
+                  },
+                  "pattern": "repeat"
+                },
+                {
+                  "pattern": "mark",
+                  "point": {
+                    "name": "oran.ul.last_sample_air",
+                    "point": "reference"
+                  }
+                }
+              ]
+            },
+            "pattern": "frame"
+          },
+          "port": "grants",
+          "time_base": {
+            "base": "external",
+            "edge": "trigger_seconds/trigger_cycles",
+            "port": "grants"
+          }
+        }
+      ],
+      "rates": [],
+      "relations": [
+        {
+          "from": {
+            "event": "first",
+            "point": "port",
+            "port": "rx1"
+          },
+          "max": 0,
+          "min": 0,
+          "time_base": {
+            "base": "fabric"
+          },
+          "to": {
+            "name": "rx1.accepted.first",
+            "point": "reference"
+          }
+        },
+        {
+          "from": {
+            "event": "last",
+            "point": "port",
+            "port": "eth_tx"
+          },
+          "max": 0,
+          "min": 0,
+          "time_base": {
+            "base": "fabric"
+          },
+          "to": {
+            "name": "eth_tx.published.last",
+            "point": "reference"
+          }
+        }
+      ],
+      "version": 1
+    },
+    "relation": "oran.ul1.record_window_fragments",
+    "source": "rx1.accepted.first"
+  },
+  {
+    "budget_cc": {
+      "allowances_cc": {
+        "eth_tx_reference_delay": {
+          "at": "destination",
+          "direction": "egress",
+          "value_cc": null
+        },
+        "rfdc_reference_delay": {
+          "at": "reference",
+          "direction": "ingress",
+          "value_cc": null
+        }
+      },
+      "first_not_before_cc": 12288,
+      "frame": "oran.prach.window_air",
+      "last_by_cc": 110592
+    },
+    "destination": "eth_tx.published.last",
+    "name": "prach0",
+    "reference_timing": {
+      "protocols": [
+        {
+          "pattern": {
+            "body": {
+              "pattern": "sequence",
+              "steps": [
+                {
+                  "pattern": "mark",
+                  "point": {
+                    "name": "oran.prach.window_air",
+                    "point": "reference"
+                  }
+                },
+                {
+                  "pattern": "mark",
+                  "point": {
+                    "name": "oran.prach.first_sample_air",
+                    "point": "reference"
+                  }
+                },
+                {
+                  "pattern": "mark",
+                  "point": {
+                    "name": "oran.prach.first_useful_air",
+                    "point": "reference"
+                  }
+                },
+                {
+                  "body": {
+                    "duration": {
+                      "max": 2,
+                      "min": 2,
+                      "time_base": {
+                        "base": "fabric"
+                      }
+                    },
+                    "pattern": "idle"
+                  },
+                  "count": {
+                    "count": "exact",
+                    "value": 4095
+                  },
+                  "pattern": "repeat"
+                },
+                {
+                  "pattern": "mark",
+                  "point": {
+                    "name": "oran.prach.last_sample_air",
+                    "point": "reference"
+                  }
+                }
+              ]
+            },
+            "pattern": "frame"
+          },
+          "port": "grants",
+          "time_base": {
+            "base": "external",
+            "edge": "trigger_seconds/trigger_cycles",
+            "port": "grants"
+          }
+        }
+      ],
+      "rates": [],
+      "relations": [
+        {
+          "from": {
+            "event": "first",
+            "point": "port",
+            "port": "rx0_prach"
+          },
+          "max": 0,
+          "min": 0,
+          "time_base": {
+            "base": "fabric"
+          },
+          "to": {
+            "name": "rx0_prach.accepted.first",
+            "point": "reference"
+          }
+        },
+        {
+          "from": {
+            "event": "last",
+            "point": "port",
+            "port": "eth_tx"
+          },
+          "max": 0,
+          "min": 0,
+          "time_base": {
+            "base": "fabric"
+          },
+          "to": {
+            "name": "eth_tx.published.last",
+            "point": "reference"
+          }
+        }
+      ],
+      "version": 1
+    },
+    "relation": "oran.prach0.record_window_fragments",
+    "source": "rx0_prach.accepted.first"
+  },
+  {
+    "budget_cc": {
+      "allowances_cc": {
+        "eth_tx_reference_delay": {
+          "at": "destination",
+          "direction": "egress",
+          "value_cc": null
+        },
+        "rfdc_reference_delay": {
+          "at": "reference",
+          "direction": "ingress",
+          "value_cc": null
+        }
+      },
+      "first_not_before_cc": 12288,
+      "frame": "oran.prach.window_air",
+      "last_by_cc": 110592
+    },
+    "destination": "eth_tx.published.last",
+    "name": "prach1",
+    "reference_timing": {
+      "protocols": [
+        {
+          "pattern": {
+            "body": {
+              "pattern": "sequence",
+              "steps": [
+                {
+                  "pattern": "mark",
+                  "point": {
+                    "name": "oran.prach.window_air",
+                    "point": "reference"
+                  }
+                },
+                {
+                  "pattern": "mark",
+                  "point": {
+                    "name": "oran.prach.first_sample_air",
+                    "point": "reference"
+                  }
+                },
+                {
+                  "pattern": "mark",
+                  "point": {
+                    "name": "oran.prach.first_useful_air",
+                    "point": "reference"
+                  }
+                },
+                {
+                  "body": {
+                    "duration": {
+                      "max": 2,
+                      "min": 2,
+                      "time_base": {
+                        "base": "fabric"
+                      }
+                    },
+                    "pattern": "idle"
+                  },
+                  "count": {
+                    "count": "exact",
+                    "value": 4095
+                  },
+                  "pattern": "repeat"
+                },
+                {
+                  "pattern": "mark",
+                  "point": {
+                    "name": "oran.prach.last_sample_air",
+                    "point": "reference"
+                  }
+                }
+              ]
+            },
+            "pattern": "frame"
+          },
+          "port": "grants",
+          "time_base": {
+            "base": "external",
+            "edge": "trigger_seconds/trigger_cycles",
+            "port": "grants"
+          }
+        }
+      ],
+      "rates": [],
+      "relations": [
+        {
+          "from": {
+            "event": "first",
+            "point": "port",
+            "port": "rx1_prach"
+          },
+          "max": 0,
+          "min": 0,
+          "time_base": {
+            "base": "fabric"
+          },
+          "to": {
+            "name": "rx1_prach.accepted.first",
+            "point": "reference"
+          }
+        },
+        {
+          "from": {
+            "event": "last",
+            "point": "port",
+            "port": "eth_tx"
+          },
+          "max": 0,
+          "min": 0,
+          "time_base": {
+            "base": "fabric"
+          },
+          "to": {
+            "name": "eth_tx.published.last",
+            "point": "reference"
+          }
+        }
+      ],
+      "version": 1
+    },
+    "relation": "oran.prach1.record_window_fragments",
+    "source": "rx1_prach.accepted.first"
+  }
+]

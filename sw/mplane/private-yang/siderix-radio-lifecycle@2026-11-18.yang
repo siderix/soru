@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 SORU Contributors @ UCSD
+module siderix-radio-lifecycle {
+  yang-version 1.1;
+  namespace "urn:siderix:radio-lifecycle";
+  prefix sr-life;
+  import ietf-netconf-acm { prefix nacm; }
+  organization "Siderix";
+  description
+    "Internal one-way boundary from the native NETCONF session owner to the
+     radio lifecycle owner. Not granted to remote NETCONF clients by NACM.
+     Contains no timer, clock, converter or FPGA control.";
+  revision 2026-11-18 { description "Software-only supervision and reset."; }
+  notification radio-lifecycle {
+    nacm:default-deny-all;
+    leaf action { type enumeration { enum radio-stop; enum reset; } mandatory true; }
+    leaf reason { type string; mandatory true; }
+    leaf session-id { type uint32; mandatory true; }
+  }
+}

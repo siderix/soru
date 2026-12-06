@@ -1,0 +1,52 @@
+{
+  "format": "soru-timing-profile-v1",
+  "fronthaul_link": {
+    "line_rate_mbps": 25000,
+    "fec": "off",
+    "autoneg": false,
+    "mtu": 1500,
+    "vlan_id": 5,
+    "ru_mac_example": "02:00:00:00:00:01",
+    "du_mac_example": "02:00:00:00:00:02",
+    "dl_eaxc_ids": [0, 1],
+    "ul_eaxc_ids": [0, 1],
+    "prach_eaxc_ids": [4, 5],
+    "compression": "bfp9_dynamic"
+  },
+  "oru_windows_us": {
+    "t2a_min_cp_dl": 266,
+    "t2a_max_cp_dl": 556,
+    "t2a_min_cp_ul": 252,
+    "t2a_max_cp_ul": 522,
+    "t2a_min_up": 100,
+    "t2a_max_up": 390,
+    "ta3_min": 50,
+    "ta3_max": 450
+  },
+  "transport_allowance_us": {
+    "t12_min": 0,
+    "t12_max": 20,
+    "t34_min": 0,
+    "t34_max": 20
+  },
+  "odu_reference_windows_us": {
+    "t1a_min_cp_dl": 286,
+    "t1a_max_cp_dl": 556,
+    "t1a_min_cp_ul": 286,
+    "t1a_max_cp_ul": 535,
+    "t1a_min_up": 120,
+    "t1a_max_up": 390,
+    "ta4_min": 36,
+    "ta4_max": 457
+  },
+  "internal_preparation_us": {
+    "downlink": 68,
+    "uplink": 60,
+    "prach": 60
+  },
+  "hardware_trigger_offset_clocks_245p76mhz": {
+    "downlink": -276,
+    "uplink": 204,
+    "prach": 204
+  }
+}
