@@ -65,6 +65,9 @@ axis_i = "m22"
 # (PLL -> 3.93216 GSPS, 16x -> 245.76 MHz) and ADC0..3 (PLL -> 1.96608 GSPS, 8x -> 245.76 MHz).
 [radio_mts]
 reference = { kind = "dac", tile = 2 }
+# Stock ZCU216 CLK104 491.52 MHz coax cables feed DAC[1] (DAC229_T1, SourceTile=2)
+# and ADC[1] (ADC225_T1, SourceTile=6); apply split ClkDistribution at runtime.
+split_clock_distribution = { dac_tile = 1, adc_tile = 1 }
 adc_source = 2
 dac_source = 2
 adc_reference_tile = 2

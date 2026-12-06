@@ -120,6 +120,27 @@ class FabricUplaneDatapath final : public SymbolDatapath {
     mtu_ = unsigned(activation["mtu"].as_int());
   }
 
+  static uint32_t d1PacingLeadClocks(const Json& cfg, unsigned clock_hz = kFabricClockHz) {
+    const unsigned fft = unsigned(cfg["carrier"]["fft_size"].as_int());
+    const unsigned sample_hz = unsigned(cfg["carrier"]["sample_rate_hz"].as_int());
+    const auto scs = ocudu::to_subcarrier_spacing(std::to_string(cfg["carrier"]["scs_khz"].as_int()));
+    assert(fft && sample_hz && clock_hz % sample_hz == 0);
+    const unsigned cp_normal = ocudu::cyclic_prefix{}.get_length(1, scs).to_samples(sample_hz);
+    return 30u * (fft + cp_normal) * (clock_hz / sample_hz);
+  }
+
+  static void validateHardwareWindows(const Json& deployment, uint32_t d1_lead_clocks,
+                                      unsigned clock_hz = kFabricClockHz) {
+    const int64_t t2a_max_up_us = deployment["windows_us"]["t2a_max_up"].as_int();
+    if (oran::timeClocks(t2a_max_up_us * 1000) >= int64_t(d1_lead_clocks)) {
+      const uint64_t horizon_us = uint64_t(d1_lead_clocks) * 1'000'000 / clock_hz;
+      throw std::runtime_error(
+          "windows_us.t2a_max_up (" + std::to_string(t2a_max_up_us) +
+          " us) must be < PL D1_PACER release horizon (" + std::to_string(horizon_us) +
+          " us, 30 symbols); wider U-plane windows drop sections before C-plane grant release");
+    }
+  }
+
   static uint32_t prachScsCodeForHz(unsigned hz) {
     switch (hz) {
       case 15'000: return 0;
@@ -175,6 +196,7 @@ class FabricUplaneDatapath final : public SymbolDatapath {
     // nr_dl_lane immediately for O-RAN 3.2.5.4.3 early U-plane classification
     // while still protecting the 32-slot ring against mod-32 wrap if extended.
     const uint32_t d1_lead = 30u * symbol_clocks;
+    validateHardwareWindows(deployment, d1_lead, clock_hz_);
     const uint32_t dl_prep_lead = uint32_t(endpoints_[0].service_clocks - endpoints_[0].trigger_offset_clocks);
     configure(oran::kIpCommandCplaneWindows, {
         {oran::kIpCplaneWindowsT2aMinCpDl, clocks("t2a_min_cp_dl")},

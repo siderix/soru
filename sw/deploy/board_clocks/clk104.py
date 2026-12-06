@@ -4,8 +4,37 @@
 import hashlib
 import os
 from pathlib import Path
+import time
 from startup_trace import step
 from siderix_rfdc import LMK04828_SYSREF_INITIALIZATION
+
+
+def ensure_vadj_fmc(bus=4, address=0x44, page=2, *, trace=None):
+    """Enable ZCU216 VADJ_FMC (1.8 V) on IRPS5401 so HP Banks 66/67 power ClockMatrix Q3 -> CLK104."""
+    def _read_vadj_mv():
+        for hwmon in sorted(Path('/sys/class/hwmon').glob('hwmon*')):
+            name_path = hwmon / 'name'
+            if name_path.is_file() and name_path.read_text().strip() == 'ina226_vadj_fmc':
+                in2 = hwmon / 'in2_input'
+                if in2.is_file():
+                    return int(in2.read_text().strip()), str(in2)
+        return None, None
+
+    with step(trace, 'radio.vadj_fmc_enable', bus=bus, address=hex(address), page=page):
+        before_mv, sensor = _read_vadj_mv()
+        enabled_now = False
+        if before_mv is None or before_mv < 1700:
+            from smbus2 import SMBus
+            with SMBus(bus) as i2c:
+                i2c.write_byte_data(address, 0x00, page)
+                i2c.write_byte_data(address, 0x01, 0x80)
+            enabled_now = True
+            time.sleep(0.15)
+        after_mv, sensor = _read_vadj_mv()
+        if after_mv is not None:
+            assert 1700 <= after_mv <= 1900, f'ZCU216 VADJ_FMC out of 1.8 V range after IRPS5401 enable: {after_mv} mV'
+    return dict(status='PASS', bus=bus, address=hex(address), page=page, sensor=sensor,
+                before_mv=before_mv, after_mv=after_mv, enabled_now=enabled_now)
 
 
 def initialize_sysref(bus, chip_select, *, trace=None):
@@ -40,6 +69,10 @@ def program_lmk(overlay, bus, chip_select, *, trace=None):
     compatible = (Path('/sys/bus/spi/devices')/device/'of_node/compatible').read_bytes().split(b'\0')
     assert b'ti,lmk04828' in compatible, 'select the CLK104 LMK device from the Linux device tree'
     profile, words = profile_words()
+    if os.environ.get('BOARD') == 'ZCU216':
+        # Clear HOLDOVER_ENABLE (R89 0x015013 -> 0x015000) so ZCU216 CLK104
+        # LMK04828 exits holdover (0x188=0x10) and locks PLL1+PLL2 to CLKin2.
+        words = [*words, 0x015000]
     # The supplied profile selects Status_LD1 SPI readback, push-pull. The
     # CLK104 SDO mux selects LMK on input 2; this GPIO is on the PS clock.
     with step(trace,'radio.lmk_mux_bind'):

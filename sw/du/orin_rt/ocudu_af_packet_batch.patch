@@ -1,0 +1,834 @@
+diff --git a/apps/services/worker_manager/worker_manager.cpp b/apps/services/worker_manager/worker_manager.cpp
+index 4a6d087..cc2beb2 100644
+--- a/apps/services/worker_manager/worker_manager.cpp
++++ b/apps/services/worker_manager/worker_manager.cpp
+@@ -273,28 +273,30 @@ static unsigned get_default_nof_workers(const worker_manager_config& worker_cfg)
+     avail_cpus = cpu_architecture_info::get().get_host_nof_available_cpus();
+   }
+   report_fatal_error_if_not(avail_cpus > 0, "Unable to derive the number of available CPUs");
++  // The number of workers of the pool needs to be at least 1.
++  const unsigned min_pool_workers = 1;
++  if (worker_cfg.nof_main_pool_threads.has_value()) {
++    // Honor explicit main_pool.nof_threads up to the configured main_pool CPU mask (which already excludes
++    // dedicated RU/timing/IRQ cores when CPU affinities are partitioned explicitly).
++    return std::max(std::min(worker_cfg.nof_main_pool_threads.value(), avail_cpus), min_pool_workers);
++  }
++
+   // Allow some spare CPUs for, e.g. processing of packets by the kernel, RU timing, etc.
+   const unsigned spare_cpus = std::min(avail_cpus, 3U);
+ 
++  // Estimation of minimum number of workers needed for the application using the formula:
++  // nof_workers = nof_cells * (nof_dl_antennas + nof_ul_antennas + 1) + 2
+   unsigned nof_workers = 0;
+-  if (worker_cfg.nof_main_pool_threads.has_value()) {
+-    nof_workers = worker_cfg.nof_main_pool_threads.value();
+-  } else {
+-    // Estimation of minimum number of workers needed for the application using the formula:
+-    // nof_workers = nof_cells * (nof_dl_antennas + nof_ul_antennas + 1) + 2
+-    if (worker_cfg.du_low_cfg.has_value()) {
+-      for (unsigned i = 0, e = worker_cfg.du_low_cfg->cell_nof_dl_antennas.size(); i != e; ++i) {
+-        nof_workers += worker_cfg.du_low_cfg->cell_nof_dl_antennas[i] + worker_cfg.du_low_cfg->cell_nof_ul_antennas[i];
+-      }
+-    }
+-    if (worker_cfg.du_hi_cfg.has_value()) {
+-      nof_workers += worker_cfg.du_hi_cfg->nof_cells * 1;
++  if (worker_cfg.du_low_cfg.has_value()) {
++    for (unsigned i = 0, e = worker_cfg.du_low_cfg->cell_nof_dl_antennas.size(); i != e; ++i) {
++      nof_workers += worker_cfg.du_low_cfg->cell_nof_dl_antennas[i] + worker_cfg.du_low_cfg->cell_nof_ul_antennas[i];
+     }
+-    nof_workers += 2;
+   }
++  if (worker_cfg.du_hi_cfg.has_value()) {
++    nof_workers += worker_cfg.du_hi_cfg->nof_cells * 1;
++  }
++  nof_workers += 2;
+ 
+-  // The number of workers of the pool needs to be at least 1.
+-  const unsigned min_pool_workers = 1;
+   return std::max(std::min(nof_workers, avail_cpus - spare_cpus), min_pool_workers);
+ }
+ 
+diff --git a/lib/ofh/ethernet/ethernet_receiver_impl.cpp b/lib/ofh/ethernet/ethernet_receiver_impl.cpp
+index c8e0f94..f2820ec 100644
+--- a/lib/ofh/ethernet/ethernet_receiver_impl.cpp
++++ b/lib/ofh/ethernet/ethernet_receiver_impl.cpp
+@@ -9,10 +9,18 @@
+ #include "ocudu/support/error_handling.h"
+ #include "ocudu/support/executors/task_executor.h"
+ #include "ocudu/support/synchronization/sync_event.h"
++#include <algorithm>
+ #include <arpa/inet.h>
++#include <cerrno>
++#include <cstdlib>
+ #include <cstring>
+ #include <net/if.h>
++#include <optional>
++#include <poll.h>
++#include <pthread.h>
++#include <sched.h>
+ #include <sys/ioctl.h>
++#include <sys/socket.h>
+ #include <thread>
+ #include <unistd.h>
+ 
+@@ -21,6 +29,23 @@ using namespace ether;
+ 
+ namespace {
+ 
++constexpr unsigned kRxBatch           = 64;
++constexpr unsigned kRxMaxDrainPerWake = 512;
++
++int parse_rx_env_int(const char* name, int default_val, int min_val, int max_val)
++{
++  const char* val = std::getenv(name);
++  if (val == nullptr || val[0] == '\0') {
++    return default_val;
++  }
++  char* end    = nullptr;
++  long  parsed = std::strtol(val, &end, 10);
++  if (end == val || *end != '\0') {
++    return default_val;
++  }
++  return static_cast<int>(std::clamp<long>(parsed, min_val, max_val));
++}
++
+ class dummy_frame_notifier : public frame_notifier
+ {
+   // See interface for documentation.
+@@ -40,11 +65,25 @@ receiver_impl::receiver_impl(const receiver_config& config, task_executor& execu
+   buffer_pool(BUFFER_SIZE),
+   metrics_collector(config.are_metrics_enabled)
+ {
++  const char* batch_env = std::getenv("OCUDU_AF_PACKET_BATCH");
++  batch_enabled         = (batch_env == nullptr || std::strcmp(batch_env, "0") != 0);
++  const char* rx_th_env = std::getenv("OCUDU_AF_PACKET_RX_THREAD");
++  dedicated_rx          = batch_enabled && (rx_th_env == nullptr || std::strcmp(rx_th_env, "0") != 0);
++  rx_cpu                = parse_rx_env_int("OCUDU_AF_PACKET_RX_CPU", -1, -1, CPU_SETSIZE - 1);
++  rt_prio               = parse_rx_env_int("OCUDU_AF_PACKET_RT_PRIO", 98, 0, 99);
++
+   socket_fd = ::socket(AF_PACKET, SOCK_RAW, htons(ECPRI_ETH_TYPE));
+   if (socket_fd < 0) {
+     report_error("Unable to open raw socket for Ethernet receiver: {}", ::strerror(errno));
+   }
+ 
++  if (batch_enabled) {
++    int rcvbuf = 16 * 1024 * 1024;
++    if (::setsockopt(socket_fd, SOL_SOCKET, SO_RCVBUF, &rcvbuf, sizeof(rcvbuf)) < 0) {
++      logger.warning("Could not enlarge SO_RCVBUF on Ethernet receiver fd '{}': {}", socket_fd, ::strerror(errno));
++    }
++  }
++
+   if (config.interface.size() > (IFNAMSIZ - 1)) {
+     report_error("The Ethernet receiver interface name '{}' exceeds the maximum allowed length", config.interface);
+   }
+@@ -67,13 +106,21 @@ receiver_impl::receiver_impl(const receiver_config& config, task_executor& execu
+     report_error("Unable to bind socket to the NIC interface '{}' in Ethernet receiver", config.interface);
+   }
+ 
+-  logger.info("Opened successfully the NIC interface '{}' (fd = '{}') used by the Ethernet receiver",
++  logger.info("Opened successfully the NIC interface '{}' (fd = '{}', batch = {}, rx_thread = {}, rx_cpu = {}) used by "
++              "the Ethernet receiver",
+               config.interface,
+-              socket_fd);
++              socket_fd,
++              batch_enabled ? 1 : 0,
++              dedicated_rx ? 1 : 0,
++              rx_cpu);
+ }
+ 
+ receiver_impl::~receiver_impl()
+ {
++  if (rx_thread.joinable()) {
++    stop_manager.stop();
++    rx_thread.join();
++  }
+   ::close(socket_fd);
+ }
+ 
+@@ -86,6 +133,42 @@ void receiver_impl::start(frame_notifier& notifier_)
+   notifier = &notifier_;
+ 
+   sync_event wait_event;
++  if (dedicated_rx) {
++    rx_thread = std::thread([this, token = wait_event.get_token()]() mutable {
++      ::pthread_setname_np(::pthread_self(), "ofh_eth_rx");
++      if (rx_cpu >= 0 && rx_cpu < CPU_SETSIZE) {
++        cpu_set_t set;
++        CPU_ZERO(&set);
++        CPU_SET(rx_cpu, &set);
++        int rc = ::pthread_setaffinity_np(::pthread_self(), sizeof(set), &set);
++        if (rc != 0) {
++          logger.warning("Could not pin thread 'ofh_eth_rx' to CPU {}: {}", rx_cpu, ::strerror(rc));
++        }
++      }
++      if (rt_prio > 0) {
++        int           min_p = ::sched_get_priority_min(SCHED_FIFO);
++        int           max_p = ::sched_get_priority_max(SCHED_FIFO);
++        ::sched_param sp    = {};
++        sp.sched_priority   = std::clamp(rt_prio, min_p, max_p);
++        int rc              = ::pthread_setschedparam(::pthread_self(), SCHED_FIFO, &sp);
++        if (rc != 0) {
++          logger.warning("Could not set SCHED_FIFO priority {} on thread 'ofh_eth_rx': {}",
++                         sp.sched_priority,
++                         ::strerror(rc));
++        }
++      }
++      // Register stop token before signaling start() completion so an immediate stop() always observes this thread.
++      auto stop_token = stop_manager.get_token();
++      {
++        auto release = std::move(token);
++      }
++      dedicated_receive_loop(std::move(stop_token));
++    });
++    wait_event.wait();
++    logger.info("Started the dedicated ethernet frame receiver thread with fd = '{}'", socket_fd);
++    return;
++  }
++
+   if (!executor.defer([this, token = wait_event.get_token()] { receive_loop(); })) {
+     report_error("Unable to start the ethernet frame receiver, fd = '{}'", socket_fd);
+   }
+@@ -100,9 +183,87 @@ void receiver_impl::stop()
+ {
+   logger.info("Requesting stop of the ethernet frame receiver with fd = '{}'", socket_fd);
+   stop_manager.stop();
++  if (rx_thread.joinable()) {
++    rx_thread.join();
++  }
+   logger.info("Stopped the ethernet frame receiver with fd = '{}'", socket_fd);
+ }
+ 
++void receiver_impl::dedicated_receive_loop(rt_stop_event_token token)
++{
++  while (!OCUDU_UNLIKELY(token.is_stop_requested())) {
++    ::pollfd pfd = {};
++    pfd.fd       = socket_fd;
++    pfd.events   = POLLIN;
++    int ready    = ::poll(&pfd, 1, 1);
++    if (ready <= 0) {
++      continue;
++    }
++    if ((pfd.revents & POLLIN) != 0) {
++      receive_batch();
++    }
++  }
++}
++
++void receiver_impl::receive_batch()
++{
++  trace_point tp             = ofh_tracer.now();
++  unsigned    total_received = 0;
++
++  while (total_received < kRxMaxDrainPerWake) {
++    auto                                   meas = metrics_collector.create_time_execution_measurer();
++    std::optional<ethernet_rx_buffer_impl> buffers[kRxBatch];
++    ::iovec                                iovs[kRxBatch] = {};
++    ::mmsghdr                              msgs[kRxBatch] = {};
++    unsigned                               reserved       = 0;
++    for (; reserved < kRxBatch; ++reserved) {
++      auto exp_buf = buffer_pool.reserve();
++      if (!exp_buf) {
++        break;
++      }
++      buffers[reserved].emplace(std::move(*exp_buf));
++      span<uint8_t> data_span           = buffers[reserved]->storage();
++      iovs[reserved].iov_base           = data_span.data();
++      iovs[reserved].iov_len            = BUFFER_SIZE;
++      msgs[reserved].msg_hdr.msg_iov    = &iovs[reserved];
++      msgs[reserved].msg_hdr.msg_iovlen = 1;
++    }
++    if (reserved == 0) {
++      logger.warning("No buffer is available for receiving an Ethernet packet on the port bound to fd = '{}'",
++                     socket_fd);
++      std::this_thread::sleep_for(std::chrono::microseconds(5));
++      break;
++    }
++    int received = ::recvmmsg(socket_fd, msgs, reserved, MSG_DONTWAIT, nullptr);
++    if (received <= 0) {
++      if (received < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) {
++        logger.warning("Ethernet receiver call to recvmmsg failed, fd = '{}': {}", socket_fd, ::strerror(errno));
++      }
++      if (total_received == 0) {
++        metrics_collector.update_stats(meas.stop());
++      }
++      break;
++    }
++    uint64_t total_bytes = 0;
++    for (int i = 0; i < received; ++i) {
++      total_bytes += msgs[i].msg_len;
++      buffers[i]->resize(msgs[i].msg_len);
++    }
++    metrics_collector.update_stats(meas.stop(), total_bytes, static_cast<uint64_t>(received));
++    for (int i = 0; i < received; ++i) {
++      notifier->on_new_frame(unique_rx_buffer(std::move(*buffers[i])));
++    }
++    total_received += static_cast<unsigned>(received);
++    if (static_cast<unsigned>(received) < reserved) {
++      break;
++    }
++  }
++
++  if (total_received > 0) {
++    ofh_tracer << trace_event("ofh_receiver", tp);
++  }
++}
++
+ void receiver_impl::receive_loop()
+ {
+   auto token = stop_manager.get_token();
+@@ -137,6 +298,11 @@ void receiver_impl::receive()
+     return;
+   }
+ 
++  if (batch_enabled) {
++    receive_batch();
++    return;
++  }
++
+   auto        meas = metrics_collector.create_time_execution_measurer();
+   trace_point tp   = ofh_tracer.now();
+ 
+diff --git a/lib/ofh/ethernet/ethernet_receiver_impl.h b/lib/ofh/ethernet/ethernet_receiver_impl.h
+index a0ba26f..7b652bb 100644
+--- a/lib/ofh/ethernet/ethernet_receiver_impl.h
++++ b/lib/ofh/ethernet/ethernet_receiver_impl.h
+@@ -10,6 +10,7 @@
+ #include "ocudu/ofh/ethernet/ethernet_receiver.h"
+ #include "ocudu/ofh/ethernet/ethernet_receiver_config.h"
+ #include "ocudu/support/synchronization/stop_event.h"
++#include <thread>
+ 
+ namespace ocudu {
+ 
+@@ -40,9 +41,15 @@ private:
+   // See interface for documentation.
+   void stop() override;
+ 
+-  /// Main receiving loop.
++  /// Main receiving loop (executor-driven legacy mode).
+   void receive_loop();
+ 
++  /// Dedicated RT thread receiving loop (poll + batched recvmmsg draining).
++  void dedicated_receive_loop(rt_stop_event_token token);
++
++  /// Drains up to kRxMaxDrainPerWake frames using recvmmsg().
++  void receive_batch();
++
+   /// Receives new Ethernet frames from the socket.
+   ///
+   /// \note This function will block until new frames become available.
+@@ -56,6 +63,11 @@ private:
+   rt_stop_event_source            stop_manager;
+   ethernet_rx_buffer_pool         buffer_pool;
+   receiver_metrics_collector_impl metrics_collector;
++  bool                            batch_enabled     = true;
++  bool                            dedicated_rx      = true;
++  int                             rx_cpu            = -1;
++  int                             rt_prio           = 98;
++  std::thread                     rx_thread;
+ };
+ 
+ } // namespace ether
+diff --git a/lib/ofh/ethernet/ethernet_transmitter_impl.cpp b/lib/ofh/ethernet/ethernet_transmitter_impl.cpp
+index 05e9cf2..5c62f96 100644
+--- a/lib/ofh/ethernet/ethernet_transmitter_impl.cpp
++++ b/lib/ofh/ethernet/ethernet_transmitter_impl.cpp
+@@ -5,22 +5,168 @@
+ #include "ocudu/support/error_handling.h"
+ #include <algorithm>
+ #include <arpa/inet.h>
++#include <cerrno>
++#include <chrono>
++#include <cstdlib>
+ #include <cstring>
+ #include <net/if.h>
+ #include <netinet/ether.h>
++#include <pthread.h>
++#include <sched.h>
++#include <string>
+ #include <sys/ioctl.h>
++#include <sys/socket.h>
+ #include <unistd.h>
+ 
+ using namespace ocudu;
+ using namespace ether;
+ 
+-transmitter_impl::transmitter_impl(const transmitter_config& config, ocudulog::basic_logger& logger_) :
+-  logger(logger_), metrics_collector(config.are_metrics_enabled)
++namespace {
++
++constexpr uint32_t kDefaultFlowKey = 0xFFFFFFFFu;
++constexpr size_t   kTxBatch        = 64;
++constexpr unsigned kTxMaxRetries   = 64;
++constexpr unsigned kTxSpinRetries  = 16;
++
++inline void cpu_relax() noexcept
++{
++#if defined(__aarch64__)
++  asm volatile("yield" ::: "memory");
++#elif defined(__x86_64__) || defined(__i386__)
++  asm volatile("pause" ::: "memory");
++#else
++  std::this_thread::yield();
++#endif
++}
++
++int parse_env_int(const char* name, int default_val, int min_val, int max_val)
++{
++  const char* val = std::getenv(name);
++  if (val == nullptr || val[0] == '\0') {
++    return default_val;
++  }
++  char* end    = nullptr;
++  long  parsed = std::strtol(val, &end, 10);
++  if (end == val || *end != '\0') {
++    return default_val;
++  }
++  return static_cast<int>(std::clamp<long>(parsed, min_val, max_val));
++}
++
++std::vector<int> parse_cpu_list(const char* env_val)
++{
++  std::vector<int> cpus;
++  if (env_val == nullptr || env_val[0] == '\0') {
++    return cpus;
++  }
++  const char* p = env_val;
++  while (*p != '\0') {
++    while (*p == ' ' || *p == ',') {
++      ++p;
++    }
++    if (*p == '\0') {
++      break;
++    }
++    char* end = nullptr;
++    long  cpu = std::strtol(p, &end, 10);
++    if (end == p) {
++      break;
++    }
++    if (cpu >= 0 && cpu < CPU_SETSIZE) {
++      cpus.push_back(static_cast<int>(cpu));
++    }
++    p = end;
++  }
++  return cpus;
++}
++
++void pin_current_thread(int cpu, ocudulog::basic_logger& logger, const char* label)
++{
++  if (cpu < 0 || cpu >= CPU_SETSIZE) {
++    return;
++  }
++  cpu_set_t set;
++  CPU_ZERO(&set);
++  CPU_SET(cpu, &set);
++  int rc = ::pthread_setaffinity_np(::pthread_self(), sizeof(set), &set);
++  if (rc != 0) {
++    logger.warning("Could not pin thread '{}' to CPU {}: {}", label, cpu, ::strerror(rc));
++  }
++}
++
++void configure_rt_thread(const std::string& name, int cpu, int rt_prio, ocudulog::basic_logger& logger)
+ {
+-  socket_fd = ::socket(AF_PACKET, SOCK_RAW | SOCK_NONBLOCK, IPPROTO_RAW);
+-  if (socket_fd < 0) {
++  ::pthread_setname_np(::pthread_self(), name.c_str());
++  pin_current_thread(cpu, logger, name.c_str());
++  if (rt_prio > 0) {
++    int           min_p = ::sched_get_priority_min(SCHED_FIFO);
++    int           max_p = ::sched_get_priority_max(SCHED_FIFO);
++    ::sched_param sp    = {};
++    sp.sched_priority   = std::clamp(rt_prio, min_p, max_p);
++    int rc              = ::pthread_setschedparam(::pthread_self(), SCHED_FIFO, &sp);
++    if (rc != 0) {
++      logger.warning(
++          "Could not set SCHED_FIFO priority {} on thread '{}': {}", sp.sched_priority, name, ::strerror(rc));
++    }
++  }
++}
++
++int open_tx_socket(bool batch_enabled, ocudulog::basic_logger& logger)
++{
++  int fd = ::socket(AF_PACKET, SOCK_RAW | SOCK_NONBLOCK, IPPROTO_RAW);
++  if (fd < 0) {
+     report_error("Unable to open raw socket for Ethernet transmitter: {}", ::strerror(errno));
+   }
++  if (batch_enabled) {
++#ifdef PACKET_QDISC_BYPASS
++    int bypass = 1;
++    if (::setsockopt(fd, SOL_PACKET, PACKET_QDISC_BYPASS, &bypass, sizeof(bypass)) < 0) {
++      logger.warning("Could not enable PACKET_QDISC_BYPASS on Ethernet transmitter fd '{}': {}", fd, ::strerror(errno));
++    }
++#endif
++    int sndbuf = 16 * 1024 * 1024;
++    if (::setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &sndbuf, sizeof(sndbuf)) < 0) {
++      logger.warning("Could not enlarge SO_SNDBUF on Ethernet transmitter fd '{}': {}", fd, ::strerror(errno));
++    }
++  }
++  return fd;
++}
++
++/// Extracts a stable per-(plane, eAxC) flow key from an eCPRI Ethernet frame (untagged or VLAN-tagged).
++/// Preserves strict per-eAxC sequence-ID ordering when sharded across parallel AF_PACKET TX lanes.
++uint32_t extract_ecpri_flow_key(span<const uint8_t> frame) noexcept
++{
++  if (frame.size() < 14) {
++    return kDefaultFlowKey;
++  }
++  size_t   off = 12;
++  uint16_t eth = static_cast<uint16_t>((static_cast<uint16_t>(frame[off]) << 8u) | frame[off + 1]);
++  off += 2;
++  while ((eth == 0x8100u || eth == 0x88A8u) && off + 4 <= frame.size()) {
++    off += 2;
++    eth = static_cast<uint16_t>((static_cast<uint16_t>(frame[off]) << 8u) | frame[off + 1]);
++    off += 2;
++  }
++  if (eth != ECPRI_ETH_TYPE || off + 6 > frame.size()) {
++    return kDefaultFlowKey;
++  }
++  const uint8_t  msg_type = frame[off + 1];
++  const uint16_t eaxc     = static_cast<uint16_t>((static_cast<uint16_t>(frame[off + 4]) << 8u) | frame[off + 5]);
++  const uint32_t plane    = (msg_type == 0x00u) ? 0u : 1u;
++  return (plane << 16u) | eaxc;
++}
++
++} // namespace
++
++transmitter_impl::transmitter_impl(const transmitter_config& config, ocudulog::basic_logger& logger_) :
++  logger(logger_), metrics_collector(config.are_metrics_enabled)
++{
++  const char* batch_env = std::getenv("OCUDU_AF_PACKET_BATCH");
++  batch_enabled         = (batch_env == nullptr || std::strcmp(batch_env, "0") != 0);
++  rt_prio               = parse_env_int("OCUDU_AF_PACKET_RT_PRIO", 98, 0, 99);
++  tx_spin_us            = static_cast<unsigned>(parse_env_int("OCUDU_AF_PACKET_TX_SPIN_US", 200, 0, 5000));
++
++  socket_fd = open_tx_socket(batch_enabled, logger);
+ 
+   if (config.interface.size() > (IFNAMSIZ - 1)) {
+     report_error("The Ethernet transmitter interface name '{}' exceeds the maximum allowed length");
+@@ -52,24 +198,249 @@ transmitter_impl::transmitter_impl(const transmitter_config& config, ocudulog::b
+     report_error("Unable to get index for NIC interface in the Ethernet transmitter");
+   }
+ 
+-  // Prepare the socket address used by sendto.
++  // Prepare the socket address used by sendto / sendmmsg.
+   socket_address             = {};
+   socket_address.sll_ifindex = if_idx.ifr_ifindex;
+   socket_address.sll_halen   = ETH_ALEN;
+   std::copy(std::begin(config.mac_dst_address), std::end(config.mac_dst_address), std::begin(socket_address.sll_addr));
+ 
+-  logger.info("Opened successfully the NIC interface '{}' (fd = '{}') used by the Ethernet transmitter",
++  if (batch_enabled) {
++    std::vector<int> tx_cpus     = parse_cpu_list(std::getenv("OCUDU_AF_PACKET_TX_CPUS"));
++    int              default_cnt = tx_cpus.empty() ? 1 : static_cast<int>(tx_cpus.size());
++    nof_lanes = static_cast<size_t>(
++        parse_env_int("OCUDU_AF_PACKET_TX_WORKERS", default_cnt, 1, static_cast<int>(kMaxTxWorkers)));
++    if (!tx_cpus.empty()) {
++      lane0_cpu = tx_cpus[0];
++    }
++    workers.reserve(nof_lanes > 1 ? nof_lanes - 1 : 0);
++    for (size_t lane = 1; lane < nof_lanes; ++lane) {
++      auto worker = std::make_unique<tx_worker>();
++      worker->fd  = open_tx_socket(true, logger);
++      worker->cpu = (lane < tx_cpus.size()) ? tx_cpus[lane] : -1;
++      tx_worker* raw = worker.get();
++      worker->thread = std::thread([this, raw, lane]() { worker_loop(*raw, static_cast<unsigned>(lane)); });
++      workers.push_back(std::move(worker));
++    }
++  }
++
++  logger.info("Opened successfully the NIC interface '{}' (fd = '{}', batch = {}, tx_lanes = {}) used by the Ethernet "
++              "transmitter",
+               config.interface,
+-              socket_fd);
++              socket_fd,
++              batch_enabled ? 1 : 0,
++              nof_lanes);
+ }
+ 
+ transmitter_impl::~transmitter_impl()
+ {
++  for (auto& worker : workers) {
++    worker->stop_req.store(true, std::memory_order_seq_cst);
++    {
++      std::lock_guard<std::mutex> lock(worker->mtx);
++      worker->cv.notify_one();
++    }
++  }
++  for (auto& worker : workers) {
++    if (worker->thread.joinable()) {
++      worker->thread.join();
++    }
++    if (worker->fd >= 0) {
++      ::close(worker->fd);
++    }
++  }
+   ::close(socket_fd);
+ }
+ 
++size_t transmitter_impl::select_lane(span<const uint8_t> frame) noexcept
++{
++  if (nof_lanes <= 1) {
++    return 0;
++  }
++  const uint32_t key = extract_ecpri_flow_key(frame);
++  if (key == kDefaultFlowKey) {
++    return 0;
++  }
++  for (size_t i = 0; i < flow_map_size; ++i) {
++    if (flow_map[i].key == key) {
++      return flow_map[i].lane;
++    }
++  }
++  if (flow_map_size < flow_map.size()) {
++    const unsigned plane = key >> 16u;
++    const size_t   lane  = (next_plane_lane[plane & 1u]++) % nof_lanes;
++    flow_map[flow_map_size++] = {key, static_cast<uint8_t>(lane)};
++    return lane;
++  }
++  return static_cast<size_t>(key & 0xFFFFu) % nof_lanes;
++}
++
++void transmitter_impl::send_batch(int fd, const span<const uint8_t>* frames, size_t total)
++{
++  ::iovec   iovs[kTxBatch];
++  ::mmsghdr msgs[kTxBatch];
++  size_t    offset  = 0;
++  unsigned  retries = 0;
++
++  while (offset < total) {
++    auto   meas  = metrics_collector.create_time_execution_measurer();
++    size_t count = std::min(kTxBatch, total - offset);
++    for (size_t i = 0; i < count; ++i) {
++      auto frame                  = frames[offset + i];
++      iovs[i].iov_base            = const_cast<uint8_t*>(frame.data());
++      iovs[i].iov_len             = frame.size();
++      msgs[i]                     = {};
++      msgs[i].msg_hdr.msg_name    = &socket_address;
++      msgs[i].msg_hdr.msg_namelen = sizeof(socket_address);
++      msgs[i].msg_hdr.msg_iov     = &iovs[i];
++      msgs[i].msg_hdr.msg_iovlen  = 1;
++    }
++    int sent = ::sendmmsg(fd, msgs, static_cast<unsigned>(count), MSG_DONTWAIT);
++    if (sent <= 0) {
++      const int err = (sent < 0) ? errno : EAGAIN;
++      if ((err == ENOBUFS || err == EAGAIN || err == EWOULDBLOCK || err == EINTR) && ++retries <= kTxMaxRetries) {
++        if (retries <= kTxSpinRetries) {
++          cpu_relax();
++        } else {
++          ::sched_yield();
++        }
++        continue;
++      }
++      logger.warning("Ethernet transmitter with fd = '{}' sendmmsg failed for {} frames after {} retries: {}",
++                     fd,
++                     count,
++                     retries,
++                     ::strerror(err));
++      metrics_collector.update_stats(meas.stop());
++      offset += count;
++      retries = 0;
++      continue;
++    }
++    size_t bytes = 0;
++    for (int i = 0; i < sent; ++i) {
++      bytes += msgs[i].msg_len;
++    }
++    metrics_collector.update_stats(meas.stop(), bytes, static_cast<uint64_t>(sent));
++    offset += static_cast<size_t>(sent);
++    retries = 0;
++  }
++}
++
++void transmitter_impl::worker_loop(tx_worker& worker, unsigned worker_index)
++{
++  configure_rt_thread("ofh_eth_tx_" + std::to_string(worker_index), worker.cpu, rt_prio, logger);
++
++  uint64_t seen = 0;
++  while (true) {
++    uint64_t cur = worker.work_gen.load(std::memory_order_acquire);
++    if (cur != seen) {
++      send_batch(worker.fd, worker.frames.data(), worker.count);
++      seen = cur;
++      worker.done_gen.store(seen, std::memory_order_release);
++      continue;
++    }
++    if (worker.stop_req.load(std::memory_order_acquire)) {
++      return;
++    }
++
++    if (tx_spin_us > 0) {
++      auto deadline = std::chrono::steady_clock::now() + std::chrono::microseconds(tx_spin_us);
++      bool wake     = false;
++      while (std::chrono::steady_clock::now() < deadline) {
++        if (worker.work_gen.load(std::memory_order_acquire) != seen ||
++            worker.stop_req.load(std::memory_order_acquire)) {
++          wake = true;
++          break;
++        }
++        cpu_relax();
++      }
++      if (wake) {
++        continue;
++      }
++    }
++
++    std::unique_lock<std::mutex> lock(worker.mtx);
++    worker.sleeping.store(true, std::memory_order_seq_cst);
++    worker.cv.wait(lock, [&]() {
++      return worker.work_gen.load(std::memory_order_seq_cst) != seen ||
++             worker.stop_req.load(std::memory_order_seq_cst);
++    });
++    worker.sleeping.store(false, std::memory_order_relaxed);
++  }
++}
++
+ void transmitter_impl::send(span<span<const uint8_t>> frames)
+ {
++  if (frames.empty()) {
++    return;
++  }
++
++  if (batch_enabled) {
++    if (!lane0_pinned && lane0_cpu >= 0) {
++      pin_current_thread(lane0_cpu, logger, "ofh_eth_tx_0");
++      lane0_pinned = true;
++    }
++
++    if (nof_lanes <= 1 || frames.size() == 1) {
++      send_batch(socket_fd, frames.data(), frames.size());
++      return;
++    }
++
++    // Partition into per-(plane, eAxC) lanes in chunks bounded by MAX_TX_BURST_SIZE.
++    std::array<span<const uint8_t>, MAX_TX_BURST_SIZE> lane0_frames{};
++    std::array<uint64_t, kMaxTxWorkers>                target_gen{};
++
++    for (size_t base = 0; base < frames.size(); base += MAX_TX_BURST_SIZE) {
++      const size_t chunk = std::min(static_cast<size_t>(MAX_TX_BURST_SIZE), frames.size() - base);
++      size_t       lane0_count = 0;
++      for (auto& worker : workers) {
++        worker->count = 0;
++      }
++
++      for (size_t i = 0; i < chunk; ++i) {
++        const size_t lane = select_lane(frames[base + i]);
++        if (lane == 0) {
++          lane0_frames[lane0_count++] = frames[base + i];
++        } else {
++          auto& w               = *workers[lane - 1];
++          w.frames[w.count++] = frames[base + i];
++        }
++      }
++
++      // Wake only non-empty remote workers (zero wakeups for 1T1R / single-eAxC bursts).
++      for (size_t w_idx = 0; w_idx < workers.size(); ++w_idx) {
++        auto& w = *workers[w_idx];
++        if (w.count == 0) {
++          target_gen[w_idx] = 0;
++          continue;
++        }
++        const uint64_t gen = w.work_gen.load(std::memory_order_relaxed) + 1;
++        target_gen[w_idx]  = gen;
++        w.work_gen.store(gen, std::memory_order_seq_cst);
++        if (w.sleeping.load(std::memory_order_seq_cst)) {
++          std::lock_guard<std::mutex> lock(w.mtx);
++          w.cv.notify_one();
++        }
++      }
++
++      // Execute lane 0 inline on the calling ru_txrx thread concurrently with remote workers.
++      if (lane0_count > 0) {
++        send_batch(socket_fd, lane0_frames.data(), lane0_count);
++      }
++
++      // Synchronously wait for dispatched workers before returning buffers to OCUDU's frame pool.
++      for (size_t w_idx = 0; w_idx < workers.size(); ++w_idx) {
++        if (target_gen[w_idx] == 0) {
++          continue;
++        }
++        auto& w = *workers[w_idx];
++        while (w.done_gen.load(std::memory_order_acquire) < target_gen[w_idx]) {
++          cpu_relax();
++        }
++      }
++    }
++    return;
++  }
++
+   for (auto frame : frames) {
+     auto meas = metrics_collector.create_time_execution_measurer();
+ 
+diff --git a/lib/ofh/ethernet/ethernet_transmitter_impl.h b/lib/ofh/ethernet/ethernet_transmitter_impl.h
+index 69bdef7..bb69487 100644
+--- a/lib/ofh/ethernet/ethernet_transmitter_impl.h
++++ b/lib/ofh/ethernet/ethernet_transmitter_impl.h
+@@ -5,9 +5,17 @@
+ 
+ #include "ethernet_tx_metrics_collector_impl.h"
+ #include "ocudu/ocudulog/logger.h"
++#include "ocudu/ofh/ethernet/ethernet_properties.h"
+ #include "ocudu/ofh/ethernet/ethernet_transmitter.h"
+ #include "ocudu/ofh/ethernet/ethernet_transmitter_config.h"
++#include <array>
++#include <atomic>
++#include <condition_variable>
+ #include <linux/if_packet.h>
++#include <memory>
++#include <mutex>
++#include <thread>
++#include <vector>
+ 
+ namespace ocudu {
+ namespace ether {
+@@ -26,10 +34,46 @@ public:
+   transmitter_metrics_collector* get_metrics_collector() override;
+ 
+ private:
+-  ocudulog::basic_logger&            logger;
+-  int                                socket_fd = -1;
+-  transmitter_metrics_collector_impl metrics_collector;
+-  ::sockaddr_ll                      socket_address;
++  static constexpr size_t kMaxTxWorkers   = 8;
++  static constexpr size_t kMaxFlowEntries = 64;
++
++  struct flow_lane_entry {
++    uint32_t key  = 0;
++    uint8_t  lane = 0;
++  };
++
++  struct alignas(64) tx_worker {
++    int                                          fd = -1;
++    int                                          cpu = -1;
++    std::thread                                  thread;
++    std::mutex                                   mtx;
++    std::condition_variable                      cv;
++    std::atomic<uint64_t>                        work_gen{0};
++    std::atomic<uint64_t>                        done_gen{0};
++    std::atomic<bool>                            sleeping{false};
++    std::atomic<bool>                            stop_req{false};
++    std::array<span<const uint8_t>, MAX_TX_BURST_SIZE> frames{};
++    size_t                                       count = 0;
++  };
++
++  size_t select_lane(span<const uint8_t> frame) noexcept;
++  void   send_batch(int fd, const span<const uint8_t>* frames, size_t total);
++  void   worker_loop(tx_worker& worker, unsigned worker_index);
++
++  ocudulog::basic_logger&                     logger;
++  int                                         socket_fd = -1;
++  transmitter_metrics_collector_impl          metrics_collector;
++  ::sockaddr_ll                               socket_address;
++  bool                                        batch_enabled = true;
++  size_t                                      nof_lanes     = 1;
++  int                                         lane0_cpu     = -1;
++  bool                                        lane0_pinned  = false;
++  int                                         rt_prio       = 98;
++  unsigned                                    tx_spin_us    = 200;
++  std::vector<std::unique_ptr<tx_worker>>     workers;
++  std::array<flow_lane_entry, kMaxFlowEntries> flow_map{};
++  size_t                                      flow_map_size      = 0;
++  std::array<size_t, 2>                       next_plane_lane    = {0, 0};
+ };
+ 
+ } // namespace ether

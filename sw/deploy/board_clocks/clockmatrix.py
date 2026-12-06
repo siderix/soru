@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 import json
 import hashlib
+import os
 import re
 from pathlib import Path
 import time
@@ -22,6 +23,9 @@ class Register:
 def load_config(path):
     deployment=json.loads(Path(path).read_text())
     config=dict(deployment['clockmatrix'])
+    config['dco']=dict(config['dco'])
+    if os.environ.get('ORU_CLOCKMATRIX_FOD1_HZ'):
+        config['dco']['fod_hz']=int(os.environ['ORU_CLOCKMATRIX_FOD1_HZ'])
     assert config['firmware']=='4.8.7'
     config['gt_reference_hz']=deployment['clocks']['gt_reference_hz']
     return config
@@ -38,7 +42,16 @@ RESERVED=((0xc170,8),(0xc180,8),(0xcf40,16),(0xcf60,8))
 def configuration(config):
     """Official AMD bytes; preserve reserved fields and serialize triggers."""
     name=config['profile'];assert Path(name).name==name
-    source=(Path(__file__).with_name('clocks')/name).read_bytes()
+    env_profile=os.environ.get('ORU_CLOCKMATRIX_PROFILE')
+    profile_path=Path(env_profile) if env_profile else (Path(__file__).with_name('clocks')/name)
+    if not profile_path.is_file():
+        raise FileNotFoundError(
+            f"Missing ClockMatrix base profile {profile_path}. "
+            f"Obtain {name} from AMD BoardUI (RDF0562 / XTP600), verify SHA-256 "
+            f"{config['profile_sha256']}, and place it at {Path(__file__).with_name('clocks')/name} "
+            f"or set ORU_CLOCKMATRIX_PROFILE=/path/to/{name}."
+        )
+    source=profile_path.read_bytes()
     assert hashlib.sha256(source).hexdigest()==config['profile_sha256'], 'official profile hash mismatch'
     page=None;image={};bursts=[]
     for line in source.decode().splitlines():
@@ -67,7 +80,10 @@ def configuration(config):
     # Board-owned delta from the pinned bootstrap: independent Q3/DPLL1.
     # FW4.8.7 tables211/220/268/295/324; Q11/DPLL6 stay unchanged.
     dco=config['dco']
-    assert (dco['dpll'],dco['output'],dco['fod_hz'],dco['divider'])==(1,3,640000000,64)
+    assert (dco['dpll'],dco['output'],dco['divider'])==(1,3,64)
+    # Allow +/-200 ppm static XO trim around 640 MHz so wide-offset boards
+    # (e.g. ZCU216 -76.25 ppm XO) center within the +/-50 ppm VCXO pull range.
+    assert 639872000<=int(dco['fod_hz'])<=640128000, 'FOD1 outside +/-200 ppm of 640 MHz'
     assert 0<dco['max_adj_ppb']<=50000
     delta={0xc658:(dco['fod_hz']*65535).to_bytes(6,'little')+b'\xff\xff',
            0xca44:dco['divider'].to_bytes(4,'little'),

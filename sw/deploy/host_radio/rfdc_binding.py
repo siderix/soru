@@ -31,6 +31,16 @@ def digest(path):return hashlib.sha256(path.read_bytes()).hexdigest()
 
 def prepare_private(output,installed=None):
     output=Path(output)
+    if installed is None and not os.environ.get('ORU_RFDC_BINDING'):
+        try:
+            native=importlib.import_module('xrfdc')
+            if callable(getattr(native.RFdc,'mts_adc',None)) and callable(getattr(native.RFdc,'mts_dac',None)):
+                # PYNQ 4.0.0+ ships native AMD MTS in system xrfdc; use it directly.
+                return dict(status='NATIVE_MTS',native_mts=True,private=False,
+                            module=getattr(native,'__file__','xrfdc'),
+                            native_library_unchanged=True,hardware_qualified=False)
+        except Exception:
+            pass
     if output.exists():
         verify_private(output)
         return json.loads((output/'binding.json').read_text())

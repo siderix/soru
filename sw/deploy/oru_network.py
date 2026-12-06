@@ -103,9 +103,11 @@ def device_tree(overlay, hardware, deployment, bus_path='/amba_pl@0'):
                 #address-cells = <2>;
                 #size-cells = <2>;
                 // HWH-reachable DDR, distinct from the IP's address-bus width.
+                // Cap xlnx,addrwidth at 33 for PYNQ 4.0.0 / Linux 6.12 xilinx-vdma
+                // high-DDR DMA compatibility (avoids xilinx-vdma errors 40).
                 dma-ranges = <{dma_base >> 32:#x} {dma_base & 0xffffffff:#x} {dma_base >> 32:#x} {dma_base & 0xffffffff:#x} {dma_size >> 32:#x} {dma_size & 0xffffffff:#x}>;
                 xlnx,include-sg;
-                xlnx,addrwidth = <{network["address_width"]}>;
+                xlnx,addrwidth = <{min(int(network["address_width"]), 33)}>;
                 xlnx,sg-length-width = <{network["length_width"]}>;
                 clocks = <&oru_network_clock>, <&oru_network_clock>, <&oru_network_clock>, <&oru_network_clock>;
                 clock-names = "s_axi_lite_aclk", "m_axi_mm2s_aclk", "m_axi_s2mm_aclk", "m_axi_sg_aclk";

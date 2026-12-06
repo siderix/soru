@@ -136,9 +136,19 @@ def initialize_reference_tiles(rf, parameters, mts):
     if not any(kind.lower() == reference['kind'] and index == int(reference['tile'])
                for kind, index, _, _ in expected):
         raise ValueError('Reference must name a selected tile')
-    # Initialize outward from the reference along the physical tile chain.
-    order = sorted(expected, key=lambda item: abs(
-        (item[1] + (4 if item[0] == 'DAC' else 0)) - source))
+    split = mts.get('split_clock_distribution')
+    if split:
+        dac_src = int(split['dac_tile'])
+        adc_src = int(split['adc_tile'])
+        if not (0 <= dac_src < 4 and 0 <= adc_src < 4):
+            raise ValueError('Invalid split clock distribution tiles')
+        order = sorted(expected, key=lambda item: (
+            0 if item[0] == 'DAC' else 1,
+            abs(item[1] - (dac_src if item[0] == 'DAC' else adc_src))))
+    else:
+        # Initialize outward from the reference along the physical tile chain.
+        order = sorted(expected, key=lambda item: abs(
+            (item[1] + (4 if item[0] == 'DAC' else 0)) - source))
     initialization = []
     for kind, index, _, _ in order:
         tile = getattr(rf, kind.lower() + '_tiles')[index]
@@ -164,8 +174,19 @@ def initialize_reference_tiles(rf, parameters, mts):
                       item[0].lower() == reference['kind'] and item[1] == int(reference['tile']))
     driver_settings = {'DAC': [], 'ADC': []}
     for kind in ('DAC', 'ADC'):
+        kind_ref = next((item for item in expected if item[0] == kind), ref_values)
         for index, entry in enumerate(settings[kind]):
-            if int(mts[kind.lower() + '_tiles']) & (1 << index):
+            if split:
+                src_tile = dac_src if kind == 'DAC' else adc_src
+                src_code = 7 - (src_tile + (4 if kind == 'DAC' else 0))
+                if int(mts[kind.lower() + '_tiles']) & (1 << index):
+                    pll_cfg = dict(entry['PLLSettings'])
+                else:
+                    pll_cfg = dict(RefClkFreq=kind_ref[2], SampleRate=kind_ref[3]*1000)
+                driver_settings[kind].append(dict(
+                    SourceTile=src_code, PLLEnable=1,
+                    DistributedClock=int(index == src_tile), PLLSettings=pll_cfg))
+            elif int(mts[kind.lower() + '_tiles']) & (1 << index):
                 driver_settings[kind].append(entry)
             else:
                 driver_settings[kind].append(dict(SourceTile=7-source, PLLEnable=1,
@@ -215,7 +236,8 @@ def initialize_tile_sync(rf, *, dac_tiles, adc_tiles, clock_wizard=None,
         verify_mts_clock(clock_wizard)
     for tile in range(4):
         if int(dac_tiles) & (1 << tile):
-            rf.dac_tiles[tile].Reset()
+            # Disable DAC FIFO instead of Reset() so ClkDistribution is preserved before MTS.
+            rf.dac_tiles[tile].SetupFIFO(False)
         if int(adc_tiles) & (1 << tile):
             rf.adc_tiles[tile].SetupFIFOBoth(0)
     return rf

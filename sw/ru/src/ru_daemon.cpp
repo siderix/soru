@@ -516,6 +516,8 @@ int main(int argc, char** argv) try {
               static_cast<uint16_t>(activation["vlan"].as_int()),
               static_cast<uint16_t>(activation["vlan"].as_int())};
   const RuWindows windows = ruWindows(deployment);
+  if (datapath_kind == "hardware")
+    FabricUplaneDatapath::validateHardwareWindows(deployment, FabricUplaneDatapath::d1PacingLeadClocks(cfg));
   const long capacity = deployment["pending_symbol_capacity"].as_int();
   if (capacity <= 0) throw std::runtime_error("pending_symbol_capacity must be positive");
 

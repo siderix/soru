@@ -2,6 +2,7 @@
 
 <p align="center">
   <a href="https://siderix.github.io/soru/soru-paper.pdf"><img src="https://img.shields.io/badge/Paper-PDF-B31B1B.svg" alt="Paper PDF"></a>
+  <a href="https://github.com/siderix/soru/releases/latest"><img src="https://img.shields.io/badge/Releases-Prebuilt_Board_Zips-2DA44E.svg" alt="Prebuilt Board Deployment Zips"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3%2B-blue.svg" alt="License: GPL-3.0-or-later"></a>
   <a href="THIRD-PARTY-NOTICES.md"><img src="https://img.shields.io/badge/Kernel_Driver-GPLv2--only-informational.svg" alt="Kernel Driver: GPL-2.0-only"></a>
   <img src="https://img.shields.io/badge/O--RAN-Split_7.2x_Cat--A-0072B2.svg" alt="O-RAN Split 7.2x Cat-A">
@@ -18,7 +19,7 @@
   <em>Over-the-air 5G standalone (SA) testbed: <strong>SORU</strong> on AMD ZCU208 RFSoC (CLK104 + XM655 + custom dual-chain sub-6 GHz RF frontends + n48 BPFs) connected over 25 GbE Open Fronthaul to an NVIDIA Jetson AGX Orin running unmodified OCUDU O-CU/O-DU and Open5GS, serving a commercial 5G smartphone.</em>
 </p>
 
-**SORU** (*Siderix O-RU*) is a complete, timing-closed, open-source **5G NR O-RAN Split 7.2x Category-A Radio Unit** targeting AMD/Xilinx Zynq UltraScale+ Gen-3 RFSoC boards (**ZCU208**, **ZCU216**, and **RealDigital RFSoC 4x2**). Compiled from a single executable Rust specification using [Siderix](https://siderix.io), its real-time radio core fits in **about one-third of an RFSoC's resources** (`33.9%` LUTs, `21.1%` FFs, `27.8%` BRAM, `4.3%` DSP) while embedded Linux handles management, telemetry, and IEEE 1588v2 PTP synchronization. For full design, conformance, and over-the-air evaluation details, see the **[SORU Paper (PDF)](https://siderix.github.io/soru/soru-paper.pdf)**.
+**SORU** (*Siderix O-RU*) is an open-source **5G Open RAN (O-RAN) Split 7.2x Radio Unit** implemented on a single RFSoC board (**ZCU208**, **ZCU216**, or **RealDigital RFSoC 4x2**). Built with [Siderix](https://siderix.io), an automated software-to-hardware compilation and verification framework, SORU compiles from standard Rust into the complete radio unit, including the real-time control, user, management, and synchronization planes alongside the low-PHY datapath, without hand-written RTL. It passes the applicable non-FDD O-RAN conformance suite across the M-, UC-, and S-planes on a LitePoint IQFR1-RU tester with a single bitstream configurable across **20, 40, and 100 MHz** carriers via the standard M-plane, and serves commercial 5G smartphones over the air with unmodified OCUDU at up to **670.7 Mb/s TCP** (**687.3 Mb/s UDP**) downlink with **14.8–20.3 ms** core RTT and zero-drop 4K 60 fps video streaming. See the **[SORU Paper (PDF)](https://siderix.github.io/soru/soru-paper.pdf)** for full evaluation details, or download ready-to-deploy board archives from **[GitHub Releases](https://github.com/siderix/soru/releases/latest)**.
 
 ---
 
@@ -120,7 +121,53 @@ Measured on AMD ZCU208 (Band `n48`/`n78`, `3550–3700 MHz`, `30 kHz` SCS, `7D1S
 
 ---
 
+## Sub-6 GHz RF Frontend PCB
+
+For over-the-air operation, SORU pairs each RFSoC DAC/ADC channel with a custom single-antenna wideband (**0.05–6 GHz**) TDD RF frontend PCB driven directly by the FPGA `radio_tdd_switch` schedule. Fabricated on a 4-layer `RO4350B` substrate (`45 × 72.7 mm`, ~$100/unit in a 20-board batch), the module integrates a TX amplifier (`PHA-1H+`), RX LNA (`PSA2-6+`), `HMC536LP2E` SPDT T/R switch with single-line fail-safe-to-RX control logic, and low-noise `5 V` power regulation via USB-C or a 2-pin header. Swapping external bandpass filters and antennas adapts the same PCB across sub-6 GHz 5G NR bands (e.g., `n48`/`n78`).
+
+This RF frontend PCB was developed as part of the Houdini SDR platform under the NSF PAWR initiative, and its open-source PCB design files will be released under the **[Houdini-SDR](https://github.com/Houdini-SDR)** GitHub organization.
+
+<table>
+  <tr>
+    <td align="center" width="44%">
+      <img src="docs/assets/sub6_rfe_pcb.jpg" alt="Custom sub-6 GHz TDD RF frontend PCB (Ver. B)" width="100%"><br>
+      <em>Sub-6 GHz RF frontend PCB (Ver. B)</em>
+    </td>
+    <td width="56%">
+      <table>
+        <thead>
+          <tr><th align="left">Parameter</th><th align="left">Specification</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>Frequency Range</strong></td><td><code>0.05–6 GHz</code> (band set by external BPF)</td></tr>
+          <tr><td><strong>TX Amplifier &amp; Gain</strong></td><td>Mini-Circuits <code>PHA-1H+</code> · <code>~9 dB</code> typ. @ <code>3.6 GHz</code></td></tr>
+          <tr><td><strong>RX Amplifier &amp; Gain</strong></td><td>Mini-Circuits <code>PSA2-6+</code> · <code>~12 dB</code> typ. @ <code>3.6 GHz</code></td></tr>
+          <tr><td><strong>T/R Switch</strong></td><td>Analog Devices <code>HMC536LP2E</code> SPDT</td></tr>
+          <tr><td><strong>T/R Control &amp; Idle</strong></td><td>Single line, <code>2.5–5 V</code> logic · fail-safe <strong>receive</strong> idle</td></tr>
+          <tr><td><strong>Power Supply</strong></td><td><code>5 V</code> USB-C or 2-pin header (<code>~0.21 A</code> per board)</td></tr>
+          <tr><td><strong>PCB Stackup &amp; Size</strong></td><td>4-layer Rogers <code>RO4350B</code> · <code>45 × 72.7 mm</code></td></tr>
+          <tr><td><strong>Open-Source Release</strong></td><td>Forthcoming at <a href="https://github.com/Houdini-SDR">github.com/Houdini-SDR</a></td></tr>
+        </tbody>
+      </table>
+    </td>
+  </tr>
+</table>
+
+---
+
 ## Quick Start
+
+### Prebuilt Board Deployment Packages ([GitHub Releases](https://github.com/siderix/soru/releases/latest))
+
+Ready-to-deploy `.zip` archives (prebuilt bitstream + HWH, static `aarch64` `ru_daemon`, Linux kernel driver sources, NETCONF/YANG M-plane stack, 20/40/100 MHz profiles, and Jetson Orin O-DU RT kit) are published on **[GitHub Releases](https://github.com/siderix/soru/releases/latest)**:
+
+| Board | Part | Sync Modes | Deployment Zip |
+| :--- | :--- | :--- | :--- |
+| **AMD ZCU208** | `xczu48dr-fsvg1517-2-e` | ClockMatrix `8A34001` PTP | [soru-v1.0.0-zcu208.zip](https://github.com/siderix/soru/releases/latest/download/soru-v1.0.0-zcu208.zip) |
+| **AMD ZCU216** | `xczu49dr-ffvf1760-2-e` | ClockMatrix `8A34001` PTP | [soru-v1.0.0-zcu216.zip](https://github.com/siderix/soru/releases/latest/download/soru-v1.0.0-zcu216.zip) |
+| **RealDigital RFSoC 4x2** | `xczu48dr-ffvg1517-2-e` | GPSDO (`gpsdo_gm`) or external `8A34001-EVK` (`clockmatrix`) | [soru-v1.0.0-rfsoc4x2.zip](https://github.com/siderix/soru/releases/latest/download/soru-v1.0.0-rfsoc4x2.zip) |
+
+Checksums: [SHA256SUMS.txt](https://github.com/siderix/soru/releases/latest/download/SHA256SUMS.txt). After unzipping on the board, verify package digests with `python3 run_first.py --verify-only /var/tmp/soru-verify` and follow the archive's `README.md` (ZCU208/ZCU216 require supplying AMD BoardUI's `8A34001_20191007_100MHz_CLK0_156MHz.txt` via `ORU_CLOCKMATRIX_PROFILE`).
 
 ### 1. Standalone RTL Simulation (Vivado Xsim 2025.2)
 

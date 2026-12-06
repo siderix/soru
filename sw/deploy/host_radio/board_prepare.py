@@ -62,8 +62,12 @@ def prepare(release,state):
                 if name=='rfdc':
                     private=state/'private-rfdc'
                     record=prepare_private(private)
-                    os.environ['ORU_RFDC_BINDING']=str(private.resolve())
-                    record=dict(record,capability=require_mts(),private_root=str(private.resolve()))
+                    if record.get('native_mts'):
+                        os.environ.pop('ORU_RFDC_BINDING',None)
+                        record=dict(record,capability=require_mts(),private_root=None)
+                    else:
+                        os.environ['ORU_RFDC_BINDING']=str(private.resolve())
+                        record=dict(record,capability=require_mts(),private_root=str(private.resolve()))
                 else:record=prepare_spi(Path(release)/'clock_profile.json')
                 write_json(state/(name+'-preparation.json'),record)
                 result[name]=record

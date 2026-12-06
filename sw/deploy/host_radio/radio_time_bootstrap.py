@@ -58,24 +58,32 @@ def load_radio(bitstream,clock_profile,board,radio,*,trace=None,clock_receipt=No
         full=json.loads(Path(clock_profile).read_text());spi_config=full['clock_spi']
     pl_i2c_started=False
     if board_name in ('zcu208', 'zcu216'):
+        import importlib
         with trace_step('radio.import_clockmatrix'):
             try:
-                from board_clocks.clockmatrix import Device, configure, load_config
+                cm_mod = importlib.import_module(f'foundry.boards.{board_name}.clockmatrix')
             except ImportError:
-                from foundry.boards.zcu208.clockmatrix import Device, configure, load_config
+                import board_clocks.clockmatrix as cm_mod
+            Device, configure, load_config = cm_mod.Device, cm_mod.configure, cm_mod.load_config
         with trace_step('radio.import_clock_writer'):
             try:
-                from board_clocks.clk104 import program_lmk, program_lmx
+                cc_mod = importlib.import_module(f'foundry.boards.{board_name}.clock_control')
             except ImportError:
-                from foundry.boards.zcu208.clock_control import program_lmk, program_lmx
+                import board_clocks.clk104 as cc_mod
+            program_lmk, program_lmx = cc_mod.program_lmk, cc_mod.program_lmx
         with trace_step('radio.clock_profile_load'):
             config=load_config(clock_profile)
         os.environ['BOARD']=board_name.upper()
+        vadj_report=None
+        if board_name == 'zcu216' and hasattr(cc_mod, 'ensure_vadj_fmc'):
+            vadj_report=cc_mod.ensure_vadj_fmc(trace=trace)
         with trace_step('radio.clockmatrix_open'):
             device=Device(config['bus'],config['address'])
         try:
             with trace_step('radio.clockmatrix_configure'):
                 report={'clockmatrix':configure(device,config,apply=True),'clock_admission':'PENDING'}
+                if vadj_report is not None:
+                    report['vadj_fmc']=vadj_report
         finally:
             with trace_step('radio.clockmatrix_close'):
                 device.close()
@@ -153,6 +161,29 @@ def load_radio(bitstream,clock_profile,board,radio,*,trace=None,clock_receipt=No
             assert (monitor.read(0),monitor.read(4))==(0x54494d31,1)
         with trace_step('radio.ps_clock_alive_gate'):
             report['clock_ready']=wait_ready(overlay.radio_mts_clock,monitor)
+            ps_ch=(report['clock_ready'] or {}).get('channels',{}).get('ps')
+            if board_name in ('zcu208','zcu216') and ps_ch and ps_ch.get('hz',0)>0 and ps_ch.get('last',0)>0:
+                ps_ppb=(ps_ch['last']-ps_ch['hz'])*1e9/ps_ch['hz']
+                if 20000.0 < abs(ps_ppb) <= 200000.0:
+                    # Board XO exceeds half the +/-50 ppm VCXO pull range; auto-trim FOD1
+                    # through the exact configure() path before driver bind / DCO-GATE.
+                    trimmed_fod=round(int(config['dco']['fod_hz'])*(1.0+ps_ppb/1e9))
+                    trimmed_cfg=dict(config,dco=dict(config['dco'],fod_hz=trimmed_fod))
+                    with trace_step('radio.clockmatrix_fod1_trim',before_ps_ppb=round(ps_ppb,1),trimmed_fod_hz=trimmed_fod):
+                        trim_dev=Device(trimmed_cfg['bus'],trimmed_cfg['address'])
+                        try:
+                            report['clockmatrix']=configure(trim_dev,trimmed_cfg,apply=True)
+                        finally:
+                            trim_dev.close()
+                        report['lmk_ready']=wait_lmk(lambda address:spi.xfer2([0x80|(address>>8),address&255,0])[2])
+                        report['clock_ready']=wait_ready(overlay.radio_mts_clock,monitor)
+                        after_ps=(report['clock_ready'] or {}).get('channels',{}).get('ps') or {}
+                        after_ppb=((after_ps['last']-after_ps['hz'])*1e9/after_ps['hz']) if after_ps.get('hz',0)>0 else None
+                        report['clockmatrix_fod1_trim']=dict(
+                            before_ps_ppb=ps_ppb,before_fod_hz=config['dco']['fod_hz'],
+                            trimmed_fod_hz=trimmed_fod,after_ps_ppb=after_ppb)
+                        if after_ppb is not None:
+                            assert abs(after_ppb)<=25000.0, f'ClockMatrix FOD1 auto-trim residual {after_ppb:.1f} ppb exceeds +/-25000 ppb'
             report['clock_admission']='PASS'
             if clock_receipt is not None:clock_receipt(report)
         with trace_step('radio.arm_clear'):

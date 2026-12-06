@@ -241,5 +241,18 @@ int main(int argc, char** argv) {
   ended = false;
   try { faulted.counters(); } catch (const std::runtime_error&) { ended = true; }
   check(ended, "a fault met by a clean read still ends it");
+  // PL D1_PACER horizon guardrail: t2a_max_up >= 30 symbols (1070 us @ 30 kHz) must fail fast.
+  {
+    auto wide_dep = deployment;
+    wide_dep.obj.at("windows_us").obj.at("t2a_max_up").num = 1100.0;
+    bool rejected = false;
+    try {
+      FabricUplaneDatapath wide(contract, activation, wide_dep, hardware, records, clock);
+      wide.arm(activation, wide_dep);
+    } catch (const std::runtime_error& error) {
+      rejected = std::string(error.what()).find("D1_PACER") != std::string::npos;
+    }
+    check(rejected, "t2a_max_up exceeding PL D1_PACER 30-symbol horizon is rejected");
+  }
   std::printf("PASS fabric O-RU FIFO records and D1 deadline contract\n");
 }

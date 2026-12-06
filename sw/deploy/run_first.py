@@ -25,7 +25,7 @@ def prepare_driver(results):
     env=dict(os.environ,TMPDIR=str(tmp),BOARD={'rfsoc4x2':'RFSoC4x2','zcu216':'ZCU216'}.get(board_name,'ZCU208'))
     with (results/'driver-build.log').open('w') as log:
         subprocess.run(['bash',str(board/'build_driver.sh'),str(results/'driver-build')],cwd=board,env=env,stdout=log,stderr=log,check=True)
-    module=(board/'siderix_oru_net.ko' if (board/'siderix_oru_net.ko').is_file() else board/'sw/kernel/siderix_oru_net.ko')
+    module=next((p for p in (board/'siderix_oru_net.ko', board/'sw/kernel/siderix_oru_net.ko', board/'examples/nr/kernel/siderix_oru_net.ko') if p.is_file()), board/'sw/kernel/siderix_oru_net.ko')
     vermagic=subprocess.check_output(['modinfo','-F','vermagic',str(module)],text=True).split()[0]
     assert vermagic==os.uname().release
     (release/'network').mkdir(exist_ok=True);shutil.copy2(module,release/'network/siderix_oru_net.ko')
@@ -102,7 +102,10 @@ def main():
     with trace.step('runner.preparation_sync'):
         os.sync()  # Preserve copied .ko, native receipts and release before hardware.
     prepared=prepare(release,a.results/'preparation')
-    env['ORU_RFDC_BINDING']=os.environ['ORU_RFDC_BINDING']=prepared['rfdc']['private_root']
+    if prepared['rfdc'].get('private_root'):
+        env['ORU_RFDC_BINDING']=os.environ['ORU_RFDC_BINDING']=prepared['rfdc']['private_root']
+    else:
+        env.pop('ORU_RFDC_BINDING',None);os.environ.pop('ORU_RFDC_BINDING',None)
     with trace.step('runner.pre_hardware_sync'):
         os.sync()  # Include private binding files and preparation receipts.
     from stage_a import run
