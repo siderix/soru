@@ -179,10 +179,10 @@ Checksums: [SHA256SUMS.txt](https://github.com/siderix/soru/releases/latest/down
 
 ### 2. Vivado Block-Design Validation & Bitstream Build
 
-Requires Vivado 2025.2 (and a valid `xxv_ethernet` 25GbE PCS/PMA license for `bitstream`; RealDigital board files for `rfsoc4x2`):
+Requires Vivado 2025.2 with UltraScale+ RFSoC support (no separate 25GbE IP license key needed — see [docs/bitstream-and-timing.md](docs/bitstream-and-timing.md#1-prerequisites-and-licensing); RealDigital board files for `rfsoc4x2`):
 
 ```bash
-export XILINXD_LICENSE_FILE="/path/to/license.lic"
+export XILINXD_LICENSE_FILE="/path/to/license.lic"  # standard Vivado license (if needed)
 
 # Validate block design only (zcu208 | zcu216 | rfsoc4x2)
 ./scripts/run_build.sh zcu208 build/zcu208 validate

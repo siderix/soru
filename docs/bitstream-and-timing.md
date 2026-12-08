@@ -18,13 +18,23 @@ signoff procedures required to close timing at `245.76 MHz` (radio core) and
   - `rfsoc4x2`: Install RealDigital's RFSoC 4x2 board files
     (`realdigital.org:rfsoc4x2:part0:1.0`) into your Vivado `board_files` search
     path so Zynq UltraScale+ PS presets apply cleanly.
-- **Vivado IP Licenses Required for Bitstream Generation:**
-  - **10G/25G Ethernet Subsystem / PCS-PMA (`xxv_ethernet:5.0`)**: Requires a
-    valid `xxv_ethernet` (25G Ethernet PCS/PMA) license in `XILINXD_LICENSE_FILE`.
+- **Vivado IP Licensing for Bitstream Generation:**
+  - **10G/25G Ethernet Subsystem (`xxv_ethernet:5.0`, standalone `BASE-R` PCS/PMA)**:
+    Configured with `CORE = Ethernet PCS/PMA 64-bit`, `BASE_R_KR = BASE-R`,
+    `INCLUDE_AUTO_NEG_LT_LOGIC = None`, `INCLUDE_FEC_LOGIC = 0`, and
+    `INCLUDE_RSFEC_LOGIC = 0` (SORU uses its own open-source `radio_eth_mac25` MAC).
+    Per AMD/Xilinx PG210 and Vivado 2025.2 IP metadata, standalone `BASE-R` PCS/PMA
+    is included at **no charge without any additional IP license key** (separate from
+    the `cmac_usplus` 100G no-charge license). During IP generation, Vivado may still
+    print benign `IP_Flow 19-650` `Design_Linking` notices for the unused
+    `xxv_eth_mac_pcs` and `xxv_eth_basekr` feature keys; those do not block
+    `write_bitstream` unless you enable the Xilinx Ethernet MAC or `BASE-KR` options
+    (which require a separate paid or hardware-evaluation license).
   - **RFSoC RF Data Converter (`usp_rf_data_converter:2.6`)**, **Fast Fourier
     Transform (`xfft:9.1`)**, **FIR Compiler (`fir_compiler:7.2`)**, and
     **GTY Transceiver Wizard (`gtwizard_ultrascale:1.7`)**: Included with
-    standard Vivado Enterprise/ML device support for UltraScale+ RFSoC.
+    standard Vivado Enterprise/ML device support for UltraScale+ RFSoC (point
+    `XILINXD_LICENSE_FILE` to your standard Vivado license server/file if needed).
 - **Host Resources:** Recommended `>= 64 GB` RAM and `>= 16` CPU cores. A full
   cold build (IP packaging + OOC synthesis + placement + routing + signoff)
   typically takes 1.5–3 hours; reusing a persistent Vivado IP cache cuts
