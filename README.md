@@ -1,13 +1,13 @@
 # SORU: An Open-Source 5G O-RU Compiled with Siderix
 
 <p align="center">
+  <a href="https://arxiv.org/abs/2612.09502"><img src="https://img.shields.io/badge/arXiv-2612.09502-B31B1B.svg" alt="arXiv:2612.09502"></a>
   <a href="https://siderix.github.io/soru/soru-paper.pdf"><img src="https://img.shields.io/badge/Paper-PDF-B31B1B.svg" alt="Paper PDF"></a>
   <a href="https://github.com/siderix/soru/releases/latest"><img src="https://img.shields.io/badge/Releases-Prebuilt_Board_Zips-2DA44E.svg" alt="Prebuilt Board Deployment Zips"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3%2B-blue.svg" alt="License: GPL-3.0-or-later"></a>
   <a href="THIRD-PARTY-NOTICES.md"><img src="https://img.shields.io/badge/Kernel_Driver-GPLv2--only-informational.svg" alt="Kernel Driver: GPL-2.0-only"></a>
   <img src="https://img.shields.io/badge/O--RAN-Split_7.2x_Cat--A-0072B2.svg" alt="O-RAN Split 7.2x Cat-A">
   <img src="https://img.shields.io/badge/Carriers-20_%2F_40_%2F_100_MHz_TDD-009E73.svg" alt="20/40/100 MHz TDD">
-  <img src="https://img.shields.io/badge/Fronthaul-25GBASE--R_L2_VLAN-E69F00.svg" alt="25GBASE-R">
   <img src="https://img.shields.io/badge/Boards-ZCU208_%7C_ZCU216_%7C_RFSoC_4x2-D55E00.svg" alt="Supported Boards">
   <img src="https://img.shields.io/badge/Vivado-2025.2-56B4E9.svg" alt="Vivado 2025.2">
   <a href="https://siderix.io"><img src="https://img.shields.io/badge/Compiled_with-Siderix-black.svg" alt="Compiled with Siderix"></a>
@@ -19,7 +19,7 @@
   <em>Over-the-air 5G standalone (SA) testbed: <strong>SORU</strong> on AMD ZCU208 RFSoC (CLK104 + XM655 + custom dual-chain sub-6 GHz RF frontends + n48 BPFs) connected over 25 GbE Open Fronthaul to an NVIDIA Jetson AGX Orin running unmodified OCUDU O-CU/O-DU and Open5GS, serving a commercial 5G smartphone.</em>
 </p>
 
-**SORU** (*Siderix O-RU*) is an open-source **5G Open RAN (O-RAN) Split 7.2x Radio Unit** implemented on a single RFSoC board (**ZCU208**, **ZCU216**, or **RealDigital RFSoC 4x2**). Built with [Siderix](https://siderix.io), an automated software-to-hardware compilation and verification framework, SORU compiles from standard Rust into the complete radio unit, including the real-time control, user, management, and synchronization planes alongside the low-PHY datapath, without hand-written RTL. It passes the applicable non-FDD O-RAN conformance suite across the M-, UC-, and S-planes on a LitePoint IQFR1-RU tester with a single bitstream configurable across **20, 40, and 100 MHz** carriers via the standard M-plane, and serves commercial 5G smartphones over the air with unmodified OCUDU at up to **670.7 Mb/s TCP** (**687.3 Mb/s UDP**) downlink with **14.8–20.3 ms** core RTT and zero-drop 4K 60 fps video streaming. See the **[SORU Paper (PDF)](https://siderix.github.io/soru/soru-paper.pdf)** for full evaluation details, or download ready-to-deploy board archives from **[GitHub Releases](https://github.com/siderix/soru/releases/latest)**.
+**SORU** (*Siderix O-RU*) is an open-source **5G Open RAN (O-RAN) Split 7.2x Radio Unit** implemented on a single RFSoC board (**ZCU208**, **ZCU216**, or **RealDigital RFSoC 4x2**). Built with [Siderix](https://siderix.io), an automated software-to-hardware compilation and verification framework, SORU compiles from standard Rust into the complete radio unit, including the real-time control, user, management, and synchronization planes alongside the low-PHY datapath, without hand-written RTL. It passes the applicable non-FDD O-RAN conformance suite across the M-, UC-, and S-planes on a LitePoint IQFR1-RU tester with a single bitstream configurable across **20, 40, and 100 MHz** carriers via the standard M-plane, and serves commercial 5G smartphones over the air with unmodified OCUDU at up to **670.7 Mb/s TCP** (**687.3 Mb/s UDP**) downlink with **14.8–20.3 ms** core RTT and zero-drop 4K 60 fps video streaming. See the **[SORU Paper](https://arxiv.org/abs/2612.09502)** ([hosted PDF](https://siderix.github.io/soru/soru-paper.pdf)) for full evaluation details, or download ready-to-deploy board archives from **[GitHub Releases](https://github.com/siderix/soru/releases/latest)**.
 
 ---
 
@@ -240,15 +240,18 @@ python3 sw/du/oran_config.py generate \
 
 ## Citation
 
-If you use SORU in academic or industrial work, please cite the accompanying **[paper (PDF)](https://siderix.github.io/soru/soru-paper.pdf)** (see [CITATION.cff](CITATION.cff)):
+If you use SORU in academic or industrial work, please cite the accompanying **[arXiv paper](https://arxiv.org/abs/2612.09502)** ([hosted PDF](https://siderix.github.io/soru/soru-paper.pdf); see [CITATION.cff](CITATION.cff)):
 
 ```bibtex
-@misc{zhao2026soru,
-  title  = {{SORU}: An Open-Source {5G} {O-RU} Compiled with {Siderix}},
-  author = {Zhao, Wuqiong and Zhang, Xinyu},
-  year   = {2026},
-  howpublished = {University of California San Diego},
-  url    = {https://github.com/siderix/soru}
+@article{zhao2026soru,
+  title         = {{SORU}: An Open-Source {5G} {O-RU} Compiled with {Siderix}},
+  author        = {Zhao, Wuqiong and Zhang, Xinyu},
+  journal       = {arXiv preprint arXiv:2612.09502},
+  year          = {2026},
+  eprint        = {2612.09502},
+  archivePrefix = {arXiv},
+  doi           = {10.48550/arXiv.2612.09502},
+  url           = {https://arxiv.org/abs/2612.09502}
 }
 ```
 

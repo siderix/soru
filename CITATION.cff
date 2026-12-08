@@ -14,6 +14,16 @@ authors:
 repository-code: "https://github.com/siderix/soru"
 url: "https://siderix.io"
 license: GPL-3.0-or-later
+identifiers:
+  - type: doi
+    value: "10.48550/arXiv.2612.09502"
+    description: "arXiv preprint DOI"
+  - type: url
+    value: "https://arxiv.org/abs/2612.09502"
+    description: "arXiv abstract page"
+  - type: other
+    value: "arXiv:2612.09502"
+    description: "arXiv identifier"
 keywords:
   - Open RAN
   - O-RAN
@@ -23,3 +33,27 @@ keywords:
   - FPGA
   - Siderix
   - OCUDU
+preferred-citation:
+  type: article
+  title: "SORU: An Open-Source 5G O-RU Compiled with Siderix"
+  authors:
+    - family-names: Zhao
+      given-names: Wuqiong
+      email: wqzhao@ucsd.edu
+      affiliation: "University of California San Diego"
+    - family-names: Zhang
+      given-names: Xinyu
+      email: xyzhang@ucsd.edu
+      affiliation: "University of California San Diego"
+  journal: "arXiv preprint arXiv:2612.09502"
+  year: 2026
+  month: 12
+  doi: "10.48550/arXiv.2612.09502"
+  url: "https://arxiv.org/abs/2612.09502"
+  identifiers:
+    - type: other
+      value: "arXiv:2612.09502"
+      description: "arXiv identifier"
+    - type: url
+      value: "https://siderix.github.io/soru/soru-paper.pdf"
+      description: "Hosted PDF mirror"
