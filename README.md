@@ -21,6 +21,15 @@
 
 **SORU** (*Siderix O-RU*) is an open-source **5G Open RAN (O-RAN) Split 7.2x Radio Unit** implemented on a single RFSoC board (**ZCU208**, **ZCU216**, or **RealDigital RFSoC 4x2**). Built with [Siderix](https://siderix.io), an automated software-to-hardware compilation and verification framework, SORU compiles from standard Rust into the complete radio unit, including the real-time control, user, management, and synchronization planes alongside the low-PHY datapath, without hand-written RTL. It passes the applicable non-FDD O-RAN conformance suite across the M-, UC-, and S-planes on a LitePoint IQFR1-RU tester with a single bitstream configurable across **20, 40, and 100 MHz** carriers via the standard M-plane, and serves commercial 5G smartphones over the air with unmodified OCUDU at up to **670.7 Mb/s TCP** (**687.3 Mb/s UDP**) downlink with **14.8–20.3 ms** core RTT and zero-drop 4K 60 fps video streaming. See the **[SORU Paper](https://arxiv.org/abs/2612.09502)** ([hosted PDF](https://siderix.github.io/soru/soru-paper.pdf)) for full evaluation details, or download ready-to-deploy board archives from **[GitHub Releases](https://github.com/siderix/soru/releases/latest)**.
 
+<p align="center">
+  <a href="https://wqz.me/soru-video">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/assets/soru_youtube_dark.png">
+      <img src="docs/assets/soru_youtube_light.png" alt="Watch the SORU demo video on YouTube: Siderix compiles AI-written Rust into the O-RU on an RFSoC, which serves a commercial 5G phone over the air" width="100%">
+    </picture>
+  </a>
+</p>
+
 ---
 
 ## Key Features
