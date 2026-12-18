@@ -134,7 +134,7 @@ Measured on AMD ZCU208 (Band `n48`/`n78`, `3550–3700 MHz`, `30 kHz` SCS, `7D1S
 
 For over-the-air operation, SORU pairs each RFSoC DAC/ADC channel with a custom single-antenna wideband (**0.05–6 GHz**) TDD RF frontend PCB driven directly by the FPGA `radio_tdd_switch` schedule. Fabricated on a 4-layer `RO4350B` substrate (`45 × 72.7 mm`, ~$100/unit in a 20-board batch), the module integrates a TX amplifier (`PHA-1H+`), RX LNA (`PSA2-6+`), `HMC536LP2E` SPDT T/R switch with single-line fail-safe-to-RX control logic, and low-noise `5 V` power regulation via USB-C or a 2-pin header. Swapping external bandpass filters and antennas adapts the same PCB across sub-6 GHz 5G NR bands (e.g., `n48`/`n78`).
 
-This RF frontend PCB was developed as part of the Houdini SDR platform under the NSF PAWR initiative, and its open-source PCB design files will be released under the **[Houdini-SDR](https://github.com/Houdini-SDR)** GitHub organization.
+This RF frontend PCB was developed as part of the Houdini SDR platform under the NSF PAWR initiative. Its open-source design files (Altium project, schematic, and fabrication and assembly outputs) are available at **[Houdini-sdr/pcb_sub6RFE_txrxboard](https://github.com/Houdini-sdr/pcb_sub6RFE_txrxboard)**.
 
 <table>
   <tr>
@@ -155,7 +155,7 @@ This RF frontend PCB was developed as part of the Houdini SDR platform under the
           <tr><td><strong>T/R Control &amp; Idle</strong></td><td>Single line, <code>2.5–5 V</code> logic · fail-safe <strong>receive</strong> idle</td></tr>
           <tr><td><strong>Power Supply</strong></td><td><code>5 V</code> USB-C or 2-pin header (<code>~0.21 A</code> per board)</td></tr>
           <tr><td><strong>PCB Stackup &amp; Size</strong></td><td>4-layer Rogers <code>RO4350B</code> · <code>45 × 72.7 mm</code></td></tr>
-          <tr><td><strong>Open-Source Release</strong></td><td>Forthcoming at <a href="https://github.com/Houdini-SDR">github.com/Houdini-SDR</a></td></tr>
+          <tr><td><strong>Open-Source Release</strong></td><td><a href="https://github.com/Houdini-sdr/pcb_sub6RFE_txrxboard">Houdini-sdr/pcb_sub6RFE_txrxboard</a></td></tr>
         </tbody>
       </table>
     </td>
